@@ -1,0 +1,346 @@
+---
+title: "L06. Prawa de Morgana i upraszczanie warunków"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/prawa-de-morgana-i-upraszczanie-warunkow.md)
+
+**Cel.** Sprawdź oba prawa de Morgana na pełnej tabeli prawdy. Uprość regułę odmowy wydania przesyłki i przygotuj trzy listy decyzji, gdy część informacji jest nieznana.
+
+## Dane
+
+`p` oznacza zaksięgowaną opłatę, `q` poprawny adres. `TRUE` to prawda, `FALSE` to fałsz. Każde `id` wskazuje inną parę znanych wartości. To wszystkie cztery wartościowania.
+
+```{r l06-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przypadki <- expand.grid(q = c(FALSE, TRUE), p = c(FALSE, TRUE),
+                         KEEP.OUT.ATTRS = FALSE)
+przypadki <- data.frame(id = 1:4, p = przypadki$p, q = przypadki$q)
+DBI::dbWriteTable(con, "przypadki", przypadki, overwrite = TRUE)
+knitr::kable(przypadki)
+```
+
+## Zanim napiszesz kod
+
+1. Ile warunków musi zawieść, aby koniunkcja była fałszywa? A alternatywa?
+2. Jak uprościć podwójną negację znanego zdania?
+3. **Na papierze.** Dla każdej pary z pierwszej tabeli oblicz $\neg(p\land q)$ oraz $\neg(p\lor q)$. Zapisz oba warunki z negacjami stojącymi tylko przy pojedynczych literach.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Kluczem w zadaniach 1–4 jest `id`. Wartości warunków podawaj jako logiczne. Przy nierozstrzygniętej ocenie zachowaj brak. Zadanie 5 wymaga przypisania każdej próbie jednej z trzech decyzji.
+
+### 1. Odtworzenie przykładu — Które paczki wstrzymać?
+
+Wysyłka wymaga opłaty i poprawnego adresu. Podaj `id`, `negacja` (zaprzeczenie całego warunku wysyłki), `rozwiniecie` (pierwsze prawo de Morgana) oraz `zgoda` (porównanie obu ocen). Uzasadnij, dlaczego wynik jest dowodem dla dwóch zdań dwuwartościowych.
+
+### 2. Zmiana założenia — Co jeśli wystarczy jeden warunek?
+
+Dział kontroli rozpoczyna weryfikację, gdy potwierdzono opłatę lub adres. Przewidź, dla ilu par nie rozpocznie pracy. Zwróć `id`, `brak_startu` (negacja alternatywy), `rozwiniecie` (drugie prawo de Morgana) i `zmiana` względem decyzji o wstrzymaniu wysyłki z zadania 1. Wyjaśnij różne znaczenie obu decyzji.
+
+### Drugi zbiór danych do zadań 3–5
+
+Punkt odbioru wymaga poprawnego kodu (`kod`) lub ważnego dokumentu (`dokument`). Aktywna `blokada` zawsze wyklucza wydanie. Jeden wiersz to próba odbioru innej przesyłki. Pierwszych osiem wierszy obejmuje wszystkie kombinacje znanych faktów. W kolejnych trzech status kodu jest nieznany (`NA` w R, `NULL` w SQL). Nie zastępuj go fałszem.
+
+```{r l06-dane-drugie}
+odbior <- data.frame(
+  id = 1:11,
+  kod = c(rep(FALSE, 4), rep(TRUE, 4), NA, NA, NA),
+  dokument = c(rep(c(FALSE, FALSE, TRUE, TRUE), 2), FALSE, FALSE, TRUE),
+  blokada = c(rep(c(FALSE, TRUE), 4), FALSE, TRUE, FALSE)
+)
+DBI::dbWriteTable(con, "odbior", odbior, overwrite = TRUE)
+knitr::kable(odbior)
+```
+
+### 3. Samodzielne rozwiązanie — Jak uprościć odmowę wydania?
+
+Zapisz warunek wydania i wyprowadź z niego warunek odmowy z negacjami wyłącznie przy prostych zdaniach. Dla każdej próby zwróć `id`, `wydaj`, `odmowa` (zaprzeczenie całego wydania), `uproszczona` (po przekształceniu). Sprawdź zgodność również tam, gdzie brakuje informacji. Wyjaśnij różnice między próbami 9–11.
+
+### 4. Analiza błędu — Dlaczego system odmawia mimo dokumentu?
+
+Programista proponuje `NOT kod OR NOT dokument OR blokada`. Twierdzi, że wystarczy zanegować składniki. Dla ośmiu kompletnych przypadków pokaż różnice w kolumnach `id`, `propozycja`, `regulamin`. Wskaż kontrprzykład, nazwij pominięty krok i podaj poprawioną regułę.
+
+### 5. Studium przypadku — Czy dwie listy wystarczą?
+
+Kierownik chce przekazać obsłudze listę wydań i listę odmów. Zaproponuj sposób obsługi przypadków bez rozstrzygnięcia. Zwróć po jednym wierszu na `id` z kolumną `decyzja` równą `wydaj`, `odmow` lub `sprawdz`. W kolumnie `na_liscie` podaj liczbę prób z tą samą decyzją. Uzasadnij procedurę, wskaż ryzyko i brakujące informacje. Czy wykaz wydań i jego logiczna negacja pokrywają wszystkie próby?
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r l06-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie połącz L04 i L05. Zapisz implikację $p\to q$ za pomocą alternatywy. Użyj prawa de Morgana, by wyprowadzić warunek naruszenia. Czy naruszenie i zgodność mogą zajść jednocześnie w logice klasycznej?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Obsługę braków opisuje [dokumentacja `NULL` w DuckDB](https://duckdb.org/docs/stable/sql/data_types/nulls). Zobacz [operatory logiczne DuckDB](https://duckdb.org/docs/stable/sql/expressions/logical_operators) i [wektorowe operatory logiczne R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Do fałszu koniunkcji wystarczy jeden fałszywy składnik. W alternatywie obu składników potrzeba dwóch fałszów.
+2. Podwójne zaprzeczenie ma wartość wyjściowego zdania.
+3. Dla par (0, 0), (0, 1), (1, 0), (1, 1) zaprzeczenie koniunkcji daje 1, 1, 1, 0 i ma postać $\neg p\lor\neg q$. Zaprzeczenie alternatywy daje 1, 0, 0, 0 i ma postać $\neg p\land\neg q$.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r l06-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Które paczki wstrzymać?
+
+W SQL porównujemy całe wyrażenia w osobnym kroku. W R `!` obejmuje zawartość nawiasu lub wskazaną kolumnę. Sprawdzamy też, że generator dał cztery różne, kompletne pary.
+
+#### Rozwiązanie w SQL
+
+```{sql l06-sql-1, connection=con, output.var="sql1"}
+WITH oceny AS (
+  SELECT id, NOT (p AND q) AS negacja, (NOT p) OR (NOT q) AS rozwiniecie
+  FROM przypadki
+)
+SELECT id, negacja, rozwiniecie, (negacja = rozwiniecie) AS zgoda
+FROM oceny ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l06-r-1}
+x <- przypadki[order(przypadki$id), ]
+stopifnot(nrow(unique(x[c("p", "q")])) == 4L, !anyNA(x))
+negacja <- !(x$p & x$q)
+rozwiniecie <- (!x$p) | (!x$q)
+r1 <- data.frame(id = x$id, negacja, rozwiniecie, zgoda = negacja == rozwiniecie)
+```
+
+#### Kontrola wyniku
+
+```{r l06-test-1}
+wzorzec1 <- data.frame(id = 1:4, negacja = c(TRUE, TRUE, TRUE, FALSE),
+                       rozwiniecie = c(TRUE, TRUE, TRUE, FALSE), zgoda = TRUE)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Wstrzymujemy paczki w przypadkach 1, 2 i 3. W obu zapisach wystarcza jedna przeszkoda. Zgodność jest tautologią, ponieważ sprawdziliśmy każdą z czterech par, w tym dwie różne sytuacje z jedną przeszkodą.
+
+### 2. Co jeśli wystarczy jeden warunek?
+
+Zmieniamy warunek wejścia do procesu. Zaprzeczenie alternatywy wymaga jednoczesnego braku obu potwierdzeń. Porównanie z wcześniejszą regułą pokazuje różnicę w dwóch przypadkach mieszanych.
+
+#### Rozwiązanie w SQL
+
+```{sql l06-sql-2, connection=con, output.var="sql2"}
+WITH oceny AS (
+  SELECT id, NOT (p OR q) AS brak_startu, (NOT p) AND (NOT q) AS rozwiniecie,
+         NOT (p AND q) AS wstrzymaj
+  FROM przypadki
+)
+SELECT id, brak_startu, rozwiniecie, brak_startu <> wstrzymaj AS zmiana
+FROM oceny ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l06-r-2}
+brak_startu <- !(x$p | x$q)
+r2 <- data.frame(id = x$id, brak_startu, rozwiniecie = (!x$p) & (!x$q),
+                 zmiana = brak_startu != r1$negacja)
+stopifnot(all(r2$brak_startu == r2$rozwiniecie))
+```
+
+#### Kontrola wyniku
+
+```{r l06-test-2}
+wzorzec2 <- data.frame(id = 1:4, brak_startu = c(TRUE, FALSE, FALSE, FALSE),
+                       rozwiniecie = c(TRUE, FALSE, FALSE, FALSE),
+                       zmiana = c(FALSE, TRUE, TRUE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Tylko przypadek 1 nie pozwala rozpocząć kontroli. W przypadkach 2 i 3 można rozpocząć weryfikację, choć paczka jeszcze nie spełnia obu wymagań wysyłki. Obie postacie drugiego prawa zgadzają się dla wszystkich par.
+
+### 3. Jak uprościć odmowę wydania?
+
+Najpierw negujemy zewnętrzne „i”, potem wewnętrzne „lub”. Dwie negacje blokady się znoszą. Dla kodu $k$, dokumentu $d$ i blokady $b$ otrzymujemy $(\neg k\land\neg d)\lor b$. W SQL `UNKNOWN` odczytujemy w R jako `NA`. Zwykła równość dwóch braków nie daje prawdy. Do kontroli identycznego położenia braków w dwóch kolumnach logicznych używamy `identical()`.
+
+#### Rozwiązanie w SQL
+
+```{sql l06-sql-3, connection=con, output.var="sql3"}
+SELECT id, (kod OR dokument) AND NOT blokada AS wydaj,
+       NOT ((kod OR dokument) AND NOT blokada) AS odmowa,
+       ((NOT kod) AND (NOT dokument)) OR blokada AS uproszczona
+FROM odbior ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l06-r-3}
+z <- odbior[order(odbior$id), ]
+stopifnot(nrow(unique(z[complete.cases(z), c("kod", "dokument", "blokada")])) == 8L)
+r3 <- with(z, data.frame(
+  id, wydaj = (kod | dokument) & !blokada,
+  odmowa = !((kod | dokument) & !blokada),
+  uproszczona = (!kod & !dokument) | blokada
+))
+stopifnot(identical(r3$odmowa, r3$uproszczona))
+```
+
+#### Kontrola wyniku
+
+```{r l06-test-3}
+wzorzec3 <- data.frame(
+  id = 1:11,
+  wydaj = c(FALSE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, NA, FALSE, TRUE),
+  odmowa = c(TRUE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, NA, TRUE, FALSE),
+  uproszczona = c(TRUE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE, NA, TRUE, FALSE)
+)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** W próbie 9 bez dokumentu i blokady wynik zależy od nieznanego kodu. W próbie 10 blokada przesądza o odmowie, bo `UNKNOWN OR TRUE` daje `TRUE`, podobnie `NA | TRUE`. W próbie 11 wystarcza ważny dokument i brak blokady. Pierwsze osiem wierszy dowodzi zgodności w logice klasycznej. Trzy dalsze wiersze sprawdzają wybrane przypadki z brakiem, nie wszystkie kombinacje trójwartościowe.
+
+### 4. Dlaczego system odmawia mimo dokumentu?
+
+Porównujemy odrzucenia. Ograniczenie do kompletnych danych jest jawne, żeby nie uznać pominiętych przez filtr braków za dowód zgodności. W R używamy wyprowadzonej wcześniej kolumny odmowy.
+
+#### Rozwiązanie w SQL
+
+```{sql l06-sql-4, connection=con, output.var="sql4"}
+WITH decyzje AS (
+  SELECT id, NOT kod OR NOT dokument OR blokada AS propozycja,
+         (NOT kod AND NOT dokument) OR blokada AS regulamin
+  FROM odbior
+  WHERE kod IS NOT NULL AND dokument IS NOT NULL AND blokada IS NOT NULL
+)
+SELECT id, propozycja, regulamin FROM decyzje
+WHERE propozycja <> regulamin ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l06-r-4}
+decyzje <- data.frame(id = z$id,
+  propozycja = !z$kod | !z$dokument | z$blokada,
+  regulamin = r3$odmowa)
+r4 <- decyzje[complete.cases(z) & decyzje$propozycja != decyzje$regulamin, ]
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l06-test-4}
+wzorzec4 <- data.frame(id = c(3L, 5L), propozycja = TRUE, regulamin = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Próba 3 ma dokument bez kodu, próba 5 kod bez dokumentu. Obie wystarczają przy braku blokady. Negując alternatywę, trzeba połączyć zaprzeczenia przez „i”. Odmawiamy przy blokadzie lub przy jednoczesnym braku obu potwierdzeń.
+
+### 5. Czy dwie listy wystarczą?
+
+W SQL `CASE WHEN` wybiera gałąź tylko przy prawdzie. Jeśli ani warunek wydania, ani jego negacja nie są prawdziwe, trafiamy do `ELSE`. W R przed podziałem na dwie decyzje wykrywamy brak oceny. `COUNT` z podziałem na decyzje oraz `ave()` w R przypisują każdemu wierszowi liczebność jego grupy. Kontrolujemy, czy każde `id` pojawiło się dokładnie raz.
+
+#### Rozwiązanie w SQL
+
+```{sql l06-sql-5, connection=con, output.var="sql5"}
+WITH decyzje AS (
+  SELECT id, (kod OR dokument) AND NOT blokada AS wydaj FROM odbior
+), listy AS (
+  SELECT id, CASE WHEN wydaj THEN 'wydaj'
+                  WHEN NOT wydaj THEN 'odmow'
+                  ELSE 'sprawdz' END AS decyzja
+  FROM decyzje
+)
+SELECT id, decyzja,
+       CAST(COUNT(*) OVER (PARTITION BY decyzja) AS INTEGER) AS na_liscie
+FROM listy ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l06-r-5}
+decyzja <- ifelse(is.na(r3$wydaj), "sprawdz",
+                  ifelse(r3$wydaj, "wydaj", "odmow"))
+r5 <- data.frame(id = r3$id, decyzja,
+                 na_liscie = ave(r3$id, decyzja, FUN = length))
+r5 <- r5[order(r5$id), ]
+stopifnot(identical(r5$id, sort(odbior$id)), !anyDuplicated(r5$id))
+```
+
+#### Kontrola wyniku
+
+```{r l06-test-5}
+wzorzec5 <- data.frame(
+  id = 1:11,
+  decyzja = c("odmow", "odmow", "wydaj", "odmow", "wydaj", "odmow",
+              "wydaj", "odmow", "sprawdz", "odmow", "wydaj"),
+  na_liscie = c(6L, 6L, 4L, 6L, 4L, 6L, 4L, 6L, 1L, 6L, 4L)
+)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Cztery próby pozwalają wydać paczkę, sześć kończy się odmową, a próba 9 wymaga sprawdzenia. Dwa filtry wybierające prawdę warunku i jego negacji pokrywają tylko 10 z 11 wierszy. Dla próby 9 oba wyniki są nieznane.
+
+**Przykładowa rekomendacja.** Przekazałbym trzecią listę pracownikowi weryfikującemu kody. Można też poprosić odbiorcę o ważny dokument. Do wyjaśnienia wstrzymałbym wydanie bez zapisywania ostatecznej odmowy. Sam brak informacji nie potwierdza błędnego kodu. Przy kolejce do weryfikacji warto mierzyć czas oczekiwania i liczbę nierozstrzygniętych prób.
+
+### Powtórka i samoocena
+
+Implikacja ma postać $\neg p\lor q$. Jej negacja to $\neg(\neg p\lor q)\equiv\neg\neg p\land\neg q\equiv p\land\neg q$. Koniunkcja zgodności i naruszenia jest sprzecznością.
+
+**Kryteria samooceny.** Czy przy każdym nawiasie zmieniasz właściwy spójnik i negujesz obie części? Czy potrafisz pokazać przypadek błędnej odmowy, wyjaśnić próby 9–11 i rozliczyć wszystkie próby bez przyjmowania, że nieznany kod jest błędny?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r l06-samoocena}
+bledny <- r5
+bledny$decyzja[9] <- "odmow"
+stopifnot(isTRUE(sprawdz(sql5, wzorzec5)), !isTRUE(sprawdz(bledny, wzorzec5)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r l06-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

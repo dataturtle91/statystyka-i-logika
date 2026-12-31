@@ -1,0 +1,333 @@
+---
+title: "S06. Kwantyle, rozstęp międzykwartylowy i obserwacje odstające"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/kwantyle-rozstep-miedzykwartylowy-i-obserwacje-odstajace.md)
+
+**Cel.** Oblicz granice reguły 1,5 IQR, sprawdź zachowanie pomiaru na granicy i zdecyduj, co zrobić z potwierdzonym długim oczekiwaniem.
+
+## Dane
+
+Wiersz to czas oczekiwania jednej osoby w minutach. Każda ma unikalne `id`. W zadaniu 2 zmienimy dostępność jednego pomiaru.
+
+```{r s06-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+kolejka <- data.frame(id = 1:9, minuty = c(4, 6, 8, 10, 12, 14, 16, 28, 40))
+DBI::dbWriteTable(con, "kolejka", kolejka, overwrite = TRUE)
+knitr::kable(kolejka)
+```
+
+## Zanim napiszesz kod
+
+1. W jakiej jednostce mierzymy IQR dla czasów w minutach?
+2. Czy wartość równa górnej granicy już ją przekracza?
+3. **Na papierze.** Wyznacz pozycje i wartości obu skrajnych kwartylów dla dziewięciu czasów. Policz IQR, obie granice oraz numery osób poza nimi.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Stosuj interpolację liniową typu 7 oraz ścisłe nierówności. Wartości granic zachowaj bez zaokrąglania.
+
+### 1. Odtworzenie przykładu — Jak szeroki jest środek rozkładu?
+
+Dla całej kolejki podaj jeden wiersz `q1`, `q3`, `iqr`, `dol`, `gora`. Wyjaśnij różnicę między zakresem od pierwszego do trzeciego kwartyla i zakresem między granicami kontroli.
+
+### 2. Zmiana założenia — Co zmieni brak ostatniego czasu?
+
+Załóż, że czasu osoby 9 nie udało się odczytać. Przewidź, czy zmieni to ocenę 28 minut. Dla pozostałych pomiarów podaj `q1`, `q3`, `gora` i logiczne `poza_28` oznaczające przekroczenie górnej granicy przez 28 minut. Pokaż interpolację na papierze.
+
+### Drugi zbiór danych do zadań 3–5
+
+Jedno zgłoszenie serwisowe ma jedno `id`. `minuty` mierzą czas do pierwszej odpowiedzi. Przy zgłoszeniu 7 brakuje czasu (`NA` w R, `NULL` w SQL). Pomiń je przy wyznaczaniu kwantyli, zachowaj w wykazie zgłoszeń. Dziennik potwierdza 18 minut dla zgłoszenia 6. W tym czasie wystąpiła awaria.
+
+```{r s06-dane-drugie}
+serwis <- data.frame(id = 1:7, minuty = c(2, 3, 4, 5, 6, 18, NA_real_))
+DBI::dbWriteTable(con, "serwis", serwis, overwrite = TRUE)
+knitr::kable(serwis)
+```
+
+### 3. Samodzielne rozwiązanie — Co sprawdzić w serwisie?
+
+Dla wszystkich zgłoszeń zwróć `id`, `minuty`, `poza` w kolejności `id`. Ostatnia kolumna ma zawierać ocenę logiczną albo brak oceny dla braku czasu. Podaj obie granice i wskaż, które wpisy wymagają sprawdzenia z różnych powodów.
+
+### 4. Analiza błędu — Czy automat powinien użyć znaku równości?
+
+Wróć do pełnej kolejki z zadania 1. Automat oznacza czasy mniejsze lub równe dolnej granicy albo większe lub równe górnej. Autor uważa, że równość niczego nie zmienia. Wypisz tylko różnice według `id` w kolumnach `id`, `minuty`, `automat`, `regula`. Wskaż kontrprzykład i popraw warunek.
+
+### 5. Studium przypadku — Co powiedzieć klientom po awarii?
+
+Porównaj opis znanych czasów w serwisie z awarią i po wyłączeniu zgłoszenia 6. Zwróć `bez_awarii` (wartość logiczna, najpierw fałsz), `n`, `srednia`, `mediana`, `iqr`. Wybierz zakres raportu dla klientów, uzasadnij wybór i wskaż, czego brakuje do oceny zwykłego dnia. Czy oznaczenie zgłoszenia uzasadnia jego usunięcie?
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s06-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie połącz S05 z regułą 1,5 IQR. Czasy wynoszą 5, 5, 5, 5, 8 minut. Znajdź medianę, IQR i oznaczone czasy. Co mówi to o automatycznym kasowaniu pomiarów?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Definicje interpolacji podaje [dokumentacja kwantyli R](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html). Zobacz też [funkcje agregujące DuckDB](https://duckdb.org/docs/stable/sql/functions/aggregates).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. W minutach, ponieważ odejmujemy dwa czasy.
+2. Nie. W tej regule wymagamy ścisłego przekroczenia.
+3. Pozycje 3 i 7 dają 8 i 16 minut. IQR wynosi 8 minut. Po odjęciu i dodaniu 12 minut otrzymujemy −4 oraz 28 minut. Poza granicami jest tylko osoba 9.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s06-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Jak szeroki jest środek rozkładu?
+
+`QUANTILE_CONT` interpoluje na pozycjach odpowiadających typowi 7 w R. `names = FALSE` usuwa etykiety procentowe z wyniku. Funkcji `granice()` użyjemy ponownie dla krótszego wektora.
+
+#### Rozwiązanie w SQL
+
+```{sql s06-sql-1, connection=con, output.var="sql1"}
+WITH kwartyle AS (
+  SELECT QUANTILE_CONT(minuty, 0.25) AS q1,
+         QUANTILE_CONT(minuty, 0.75) AS q3
+  FROM kolejka
+)
+SELECT q1, q3, q3 - q1 AS iqr,
+       q1 - 1.5 * (q3 - q1) AS dol, q3 + 1.5 * (q3 - q1) AS gora
+FROM kwartyle
+```
+
+#### Rozwiązanie w R
+
+```{r s06-r-1}
+granice <- function(x) {
+  q <- quantile(x, c(0.25, 0.75), type = 7, names = FALSE, na.rm = TRUE)
+  rozstep <- q[2] - q[1]
+  data.frame(q1 = q[1], q3 = q[2], iqr = rozstep,
+             dol = q[1] - 1.5 * rozstep, gora = q[2] + 1.5 * rozstep)
+}
+r1 <- granice(kolejka$minuty)
+```
+
+#### Kontrola wyniku
+
+```{r s06-test-1}
+wzorzec1 <- data.frame(q1 = 8, q3 = 16, iqr = 8, dol = -4, gora = 28)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Środkową część opisuje przedział od 8 do 16 minut. Kontrola oznacza dopiero czasy poniżej −4 lub powyżej 28 minut. Ujemna granica nie czyni ujemnych czasów dopuszczalnymi.
+
+### 2. Co zmieni brak ostatniego czasu?
+
+Zbiór zmniejszamy przed obliczeniem obu kwartylów. Porównujemy ten sam czas z nową granicą.
+
+#### Rozwiązanie w SQL
+
+```{sql s06-sql-2, connection=con, output.var="sql2"}
+WITH kwartyle AS (
+  SELECT QUANTILE_CONT(minuty, 0.25) AS q1,
+         QUANTILE_CONT(minuty, 0.75) AS q3
+  FROM kolejka WHERE id <> 9
+), zakres AS (
+  SELECT q1, q3, q3 + 1.5 * (q3 - q1) AS gora FROM kwartyle
+)
+SELECT q1, q3, gora, 28 > gora AS poza_28 FROM zakres
+```
+
+#### Rozwiązanie w R
+
+```{r s06-r-2}
+g <- granice(kolejka$minuty[kolejka$id != 9])
+r2 <- data.frame(q1 = g$q1, q3 = g$q3, gora = g$gora, poza_28 = 28 > g$gora)
+```
+
+#### Kontrola wyniku
+
+```{r s06-test-2}
+wzorzec2 <- data.frame(q1 = 7.5, q3 = 14.5, gora = 25, poza_28 = TRUE)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Pozycje 2,75 i 6,25 dają 6 + 0,75 × 2 = 7,5 oraz 14 + 0,25 × 2 = 14,5 minuty. Granica spada do 25. Pomiar 28 teraz ją przekracza. Zmieniło się odniesienie, choć czas oczekiwania pozostał ten sam.
+
+### 3. Co sprawdzić w serwisie?
+
+W SQL dołączamy do każdego zgłoszenia jedną parę kwartylów. W R stosujemy te same granice do wszystkich czasów, również do brakującego. Porównania z brakiem nie dają rozstrzygnięcia.
+
+#### Rozwiązanie w SQL
+
+```{sql s06-sql-3, connection=con, output.var="sql3"}
+WITH kwartyle AS (
+  SELECT QUANTILE_CONT(minuty, 0.25) AS q1,
+         QUANTILE_CONT(minuty, 0.75) AS q3
+  FROM serwis
+)
+SELECT id, minuty,
+       (minuty < q1 - 1.5 * (q3 - q1) OR
+        minuty > q3 + 1.5 * (q3 - q1)) AS poza
+FROM serwis CROSS JOIN kwartyle ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r s06-r-3}
+z <- serwis[order(serwis$id), ]
+g <- granice(z$minuty)
+r3 <- data.frame(z, poza = z$minuty < g$dol | z$minuty > g$gora)
+```
+
+#### Kontrola wyniku
+
+```{r s06-test-3}
+wzorzec3 <- data.frame(id = 1:7, minuty = c(2, 3, 4, 5, 6, 18, NA_real_),
+                       poza = c(FALSE, FALSE, FALSE, FALSE, FALSE, TRUE, NA))
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Dla sześciu czasów kwartyle to 3,25 i 5,75 minuty. Granice wynoszą −0,5 i 9,5 minuty. Zgłoszenie 6 przekracza granicę, a dla 7 nie znamy pomiaru. Tylko w drugim przypadku brakuje czasu do oceny.
+
+### 4. Czy automat powinien użyć znaku równości?
+
+Granice obliczamy raz na pełnych danych. Następnie dla każdej osoby porównujemy decyzje podejmowane z tymi samymi progami.
+
+#### Rozwiązanie w SQL
+
+```{sql s06-sql-4, connection=con, output.var="sql4"}
+WITH kwartyle AS (
+  SELECT QUANTILE_CONT(minuty, 0.25) AS q1,
+         QUANTILE_CONT(minuty, 0.75) AS q3
+  FROM kolejka
+), limity AS (
+  SELECT q1 - 1.5 * (q3 - q1) AS dol, q3 + 1.5 * (q3 - q1) AS gora
+  FROM kwartyle
+), oceny AS (
+  SELECT id, minuty, minuty <= dol OR minuty >= gora AS automat,
+         minuty < dol OR minuty > gora AS regula
+  FROM kolejka CROSS JOIN limity
+)
+SELECT id, minuty, automat, regula FROM oceny
+WHERE automat <> regula ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r s06-r-4}
+oceny <- transform(kolejka,
+  automat = minuty <= r1$dol | minuty >= r1$gora,
+  regula = minuty < r1$dol | minuty > r1$gora)
+r4 <- subset(oceny, automat != regula)
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r s06-test-4}
+wzorzec4 <- data.frame(id = 8L, minuty = 28, automat = TRUE, regula = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Osoba 8 czekała dokładnie 28 minut. Automat zaliczył równość do przekroczeń. Trzeba użyć znaków `<` i `>`. Obie wersje oznaczają 40 minut, lecz zgodność dla tej osoby nie wystarcza do sprawdzenia reguły.
+
+### 5. Co powiedzieć klientom po awarii?
+
+Tworzymy dwa scenariusze i dla każdego liczymy miary od początku. Średnia i mediana pokazują różne skutki pominięcia długiego oczekiwania.
+
+#### Rozwiązanie w SQL
+
+```{sql s06-sql-5, connection=con, output.var="sql5"}
+WITH warianty(bez_awarii) AS (VALUES (FALSE), (TRUE))
+SELECT bez_awarii, CAST(COUNT(*) AS INTEGER) AS n,
+       AVG(minuty) AS srednia, MEDIAN(minuty) AS mediana,
+       QUANTILE_CONT(minuty, 0.75) - QUANTILE_CONT(minuty, 0.25) AS iqr
+FROM serwis CROSS JOIN warianty
+WHERE minuty IS NOT NULL AND (NOT bez_awarii OR id <> 6)
+GROUP BY bez_awarii ORDER BY bez_awarii
+```
+
+#### Rozwiązanie w R
+
+```{r s06-r-5}
+r5 <- do.call(rbind, lapply(c(FALSE, TRUE), function(bez) {
+  x <- z$minuty[!is.na(z$minuty) & (!bez | z$id != 6)]
+  data.frame(bez_awarii = bez, n = length(x), srednia = mean(x),
+             mediana = median(x), iqr = IQR(x, type = 7))
+}))
+r5 <- r5[order(r5$bez_awarii), ]
+```
+
+#### Kontrola wyniku
+
+```{r s06-test-5}
+wzorzec5 <- data.frame(bez_awarii = c(FALSE, TRUE), n = c(6L, 5L),
+                       srednia = c(38 / 6, 4), mediana = c(4.5, 4), iqr = c(2.5, 2))
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Po wyłączeniu awarii średnia spada z około 6,33 do 4 minut, mediana z 4,5 do 4, a IQR z 2,5 do 2 minut. Jeden czas wciąż pozostaje nieznany.
+
+**Przykładowa rekomendacja.** W raporcie dnia zostawiłbym potwierdzone 18 minut i opisał przyczynę. Dla planowania pracy bez awarii można podać odrębny wariant. Potrzeba jeszcze pomiaru 7, godzin awarii i danych z kolejnych dni. Ścisłe rozdzielenie okresów wymaga potwierdzenia, które zgłoszenia objęła awaria.
+
+### Powtórka i samoocena
+
+Mediana i oba kwartyle wynoszą 5 minut. IQR jest zerowy, więc obie granice to 5 minut. Reguła oznacza 8 minut. Przy tak licznych remisach każda odmienna wartość trafi do kontroli, także poprawna.
+
+**Kryteria samooceny.** Czy podajesz metodę interpolacji, uwzględniasz równość z granicą i rozróżniasz brak od przekroczenia? Czy raport ma jasno określoną grupę, a decyzja o wyłączeniu wynika z celu analizy?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s06-samoocena}
+bledny <- r3
+bledny$poza[7] <- FALSE
+stopifnot(isTRUE(sprawdz(sql3, wzorzec3)), !isTRUE(sprawdz(bledny, wzorzec3)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s06-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

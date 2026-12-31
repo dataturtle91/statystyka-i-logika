@@ -1,0 +1,324 @@
+---
+title: "S01. Populacja, próba i jednostka obserwacji"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/populacja-proba-i-jednostka-obserwacji.md)
+
+**Cel.** Policz przejazdy i osoby. Ustal, kogo pomija poranna próba.
+
+## Dane
+
+To fikcyjny, kompletny rejestr piątkowych przejazdów linii 7. Jeden wiersz odpowiada jednemu przejazdowi pasażera. Każda osoba ma stały, unikalny identyfikator. Godzina 8 oznacza przedział od 08:00 do 08:59. Zaczniemy od próby obejmującej tylko przejazdy przed 10:00. Nie ma brakujących danych.
+
+```{r s01-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przejazdy <- data.frame(
+  id = 1:9,
+  osoba = c("Ada", "Bartek", "Celina", "Ada", "Dawid", "Ada",
+            "Bartek", "Ewa", "Ewa"),
+  godzina = c(6, 6, 7, 7, 8, 9, 10, 15, 16)
+)
+DBI::dbWriteTable(con, "przejazdy", przejazdy, overwrite = TRUE)
+knitr::kable(przejazdy)
+```
+
+## Zanim napiszesz kod
+
+1. Co jest jednostką obserwacji w rejestrze, a co jednostką analizy przy planowaniu imiennych zaproszeń?
+2. Czy kompletny rejestr piątkowy wystarczy do opisania pasażerów z całego tygodnia? Podaj przykład osoby, którą może pominąć.
+3. **Na papierze.** Wypisz osoby wsiadające przed 08:00 i zaznacz powtórzenia. Ile przejazdów przypada na jedną osobę średnio w tej grupie?
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Zapisz przewidywanie oraz krótkie uzasadnienie. W bloku „Własne próby” możesz przetestować swój kod. Rozwiązania i klucz znajdziesz po wszystkich zadaniach.
+
+### 1. Odtworzenie przykładu — Ile osób jechało rano?
+
+Wybierz przejazdy przed 10:00. Zwróć jeden wiersz z liczbą przejazdów i liczbą różnych osób. Zanim uruchomisz kod, wskaż osobę, która występuje więcej niż raz.
+
+### 2. Zmiana założenia — Kogo pomija poranny wyciąg?
+
+Rozszerz obserwację na cały piątek. Przewidź, czy trzy dodatkowe wiersze oznaczają trzy nowe osoby. Przygotuj tabelę z jednym wierszem na osobę, liczbą przejazdów rano i liczbą przejazdów w całym dniu. Uwzględnij osoby, które rano nie jechały.
+
+### Drugi zbiór danych do zadań 3–5
+
+Sklep zebrał wszystkie opłacone zamówienia z jednej soboty. Każdy wiersz opisuje inne zamówienie. `klient` to identyfikator osoby, a `klub` wskazuje, czy miała członkostwo. Status każdej osoby był stały. Dane są fikcyjne i kompletne.
+
+```{r s01-dane-drugie}
+zamowienia <- data.frame(
+  nr = 1:7,
+  klient = c(1L, 1L, 1L, 2L, 3L, 4L, 4L),
+  klub = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
+)
+DBI::dbWriteTable(con, "zamowienia", zamowienia, overwrite = TRUE)
+knitr::kable(zamowienia)
+```
+
+### 3. Samodzielne rozwiązanie — Jak często wracają klienci?
+
+Przygotuj dla każdej osoby liczbę zamówień i informację, czy kupiła więcej niż raz. Ilu klientów wróciło w tę sobotę? Czy to wystarczy, żeby nazwać ich stałymi klientami?
+
+### 4. Analiza błędu — Czy większość klientów należy do klubu?
+
+Raport głosi „Cztery z siedmiu zamówień złożyli klubowicze, więc większość klientów należy do klubu”. Wskaż, czyje wpisy zmieniają wynik. Zwróć w jednym wierszu udział klubowiczów wśród zamówień i wśród klientów jako ułamki. Popraw wniosek.
+
+### 5. Studium przypadku — Kogo zaprosić do klubu?
+
+Sklep może wysłać dwa zaproszenia. Każdy sobotni klient spoza klubu może dostać najwyżej jedno. Przygotuj listę identyfikatorów i liczbę zamówień każdego adresata. Zaproponuj, jak ocenić zainteresowanie klubem wśród wszystkich kupujących w miesiącu. Wymień dodatkowe dane i ryzyko błędnej decyzji.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmieniaj numer w nazwach obiektów dla kolejnych zadań. Zachowaj swoje wyniki do porównania.
+
+```{r s01-proby}
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Moje uzasadnienie
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Wracając do pierwszej tabeli, ustal bez kodu, ile osób spełnia warunek „jechała rano lub później”. Dlaczego dodanie liczby osób z obu pór dnia zawyża wynik?
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Obserwujemy przejazd jednej osoby. Przy wysyłce zaproszeń jednostką analizy jest osoba, choć może wystąpić w wielu wierszach.
+2. Nie. Pasażer podróżujący wyłącznie w niedzielę nie pojawi się w rejestrze piątkowym.
+3. Ada, Bartek, Celina i ponownie Ada. Cztery przejazdy podzielone przez trzy osoby dają średnio około 1,33 przejazdu na osobę.
+
+### 1. Ile osób jechało rano?
+
+#### Rozwiązanie w SQL
+
+Warunek `WHERE` ogranicza próbę. `COUNT(*)` liczy wiersze, a `COUNT(DISTINCT osoba)` liczy każdą osobę raz. Rzutowanie na `INTEGER` dopasowuje typ małych liczebności do wyniku w R.
+
+```{sql s01-sql-1, connection=con, output.var="sql1"}
+SELECT CAST(COUNT(*) AS INTEGER) AS liczba_przejazdow,
+       CAST(COUNT(DISTINCT osoba) AS INTEGER) AS liczba_osob
+FROM przejazdy
+WHERE godzina < 10
+```
+
+```{r s01-tabela-1}
+knitr::kable(sql1)
+```
+
+#### Rozwiązanie w R
+
+```{r s01-r-1}
+rano <- subset(przejazdy, godzina < 10)
+r1 <- data.frame(
+  liczba_przejazdow = nrow(rano),
+  liczba_osob = length(unique(rano$osoba))
+)
+knitr::kable(r1)
+```
+
+#### Kontrola wyniku
+
+```{r s01-test-1}
+wzorzec1 <- data.frame(liczba_przejazdow = 6L, liczba_osob = 4L)
+stopifnot(
+  isTRUE(all.equal(sql1, r1, tolerance = 1e-8)),
+  isTRUE(all.equal(r1, wzorzec1, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Sześć przejazdów odbyły cztery osoby. Ada pojawia się trzy razy, bo wykonała trzy różne przejazdy. Usunięcie powtórzeń przy liczeniu przejazdów zaniżyłoby wynik o dwa.
+
+### 2. Kogo pomija poranny wyciąg?
+
+#### Rozwiązanie w SQL
+
+Grupujemy pełny rejestr po osobie. Każdy poranny przejazd wnosi 1 do pierwszej sumy, pozostałe wnoszą 0. Odjazd o 10:00 leży już poza próbą.
+
+```{sql s01-sql-2, connection=con, output.var="sql2"}
+SELECT osoba,
+       CAST(SUM(CASE WHEN godzina < 10 THEN 1 ELSE 0 END) AS INTEGER) AS rano,
+       CAST(COUNT(*) AS INTEGER) AS caly_dzien
+FROM przejazdy
+GROUP BY osoba
+ORDER BY osoba
+```
+
+```{r s01-tabela-2}
+knitr::kable(sql2)
+```
+
+#### Rozwiązanie w R
+
+```{r s01-r-2}
+osoby <- sort(unique(przejazdy$osoba))
+r2 <- data.frame(
+  osoba = osoby,
+  rano = as.integer(table(factor(rano$osoba, levels = osoby))),
+  caly_dzien = as.integer(table(factor(przejazdy$osoba, levels = osoby)))
+)
+knitr::kable(r2)
+```
+
+#### Kontrola wyniku
+
+```{r s01-test-2}
+wzorzec2 <- data.frame(
+  osoba = c("Ada", "Bartek", "Celina", "Dawid", "Ewa"),
+  rano = c(3L, 1L, 1L, 1L, 0L),
+  caly_dzien = c(3L, 2L, 1L, 1L, 2L)
+)
+stopifnot(sum(r2$caly_dzien) == nrow(przejazdy))
+stopifnot(
+  isTRUE(all.equal(sql2, r2, tolerance = 1e-8)),
+  isTRUE(all.equal(r2, wzorzec2, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** W całej populacji jest dziewięć przejazdów i pięć osób. Bartek wraca, a Ewa pojawia się po raz pierwszy i podróżuje dwukrotnie. W R pełna lista poziomów w `factor` zapewnia, że w porannym zestawieniu Ewa dostaje zero. Ten wynik dotyczy tylko rozpatrywanego piątku.
+
+### 3. Jak często wracają klienci?
+
+#### Rozwiązanie w SQL
+
+Jedna grupa odpowiada jednej osobie. W R zliczamy wystąpienia każdego identyfikatora.
+
+```{sql s01-sql-3, connection=con, output.var="sql3"}
+SELECT klient, CAST(COUNT(*) AS INTEGER) AS zakupy,
+       COUNT(*) > 1 AS powrot
+FROM zamowienia
+GROUP BY klient
+ORDER BY klient
+```
+
+```{r s01-tabela-3}
+knitr::kable(sql3)
+```
+
+#### Rozwiązanie w R
+
+```{r s01-r-3}
+klienci <- sort(unique(zamowienia$klient))
+liczby <- vapply(klienci, function(k) sum(zamowienia$klient == k), integer(1))
+r3 <- data.frame(klient = klienci, zakupy = liczby, powrot = liczby > 1)
+knitr::kable(r3)
+```
+
+#### Kontrola wyniku
+
+```{r s01-test-3}
+wzorzec3 <- data.frame(klient = 1:4, zakupy = c(3L, 1L, 1L, 2L),
+                       powrot = c(TRUE, FALSE, FALSE, TRUE))
+stopifnot(
+  isTRUE(all.equal(sql3, r3, tolerance = 1e-8)),
+  isTRUE(all.equal(r3, wzorzec3, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Klienci 1 i 4 złożyli po kilka zamówień. To potwierdza powtórne zakupy w sobotę. O regularności zakupów w innych tygodniach nie mamy informacji.
+
+### 4. Czy większość klientów należy do klubu?
+
+#### Rozwiązanie w SQL
+
+Pierwszy ułamek liczy zamówienia. Drugi liczy różne osoby po obu stronach kreski ułamkowej. W R zostawiamy jeden zapis członkostwa na osobę.
+
+```{sql s01-sql-4, connection=con, output.var="sql4"}
+SELECT AVG(CASE WHEN klub THEN 1.0 ELSE 0.0 END) AS udzial_zamowien,
+       COUNT(DISTINCT klient) FILTER (WHERE klub)
+         / COUNT(DISTINCT klient) AS udzial_klientow
+FROM zamowienia
+```
+
+```{r s01-tabela-4}
+knitr::kable(sql4)
+```
+
+#### Rozwiązanie w R
+
+```{r s01-r-4}
+osoby_klub <- unique(zamowienia[c("klient", "klub")])
+r4 <- data.frame(udzial_zamowien = mean(zamowienia$klub),
+                 udzial_klientow = mean(osoby_klub$klub))
+knitr::kable(r4)
+```
+
+#### Kontrola wyniku
+
+```{r s01-test-4}
+wzorzec4 <- data.frame(udzial_zamowien = 4/7, udzial_klientow = 2/4)
+stopifnot(
+  isTRUE(all.equal(sql4, r4, tolerance = 1e-8)),
+  isTRUE(all.equal(r4, wzorzec4, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Klient 1 wnosi trzy zamówienia, a klient 4 dwa. Członkowie odpowiadają za większość zamówień, ale stanowią dokładnie połowę kupujących. Wniosek o większości osób wynikał ze zmiany jednostki w połowie argumentu.
+
+### 5. Kogo zaprosić do klubu?
+
+#### Rozwiązanie w SQL
+
+Warunek wyklucza członków, a grupowanie zapobiega powtórnej wysyłce. W R wybieramy zamówienia osób spoza klubu i zliczamy je według klienta.
+
+```{sql s01-sql-5, connection=con, output.var="sql5"}
+SELECT klient, CAST(COUNT(*) AS INTEGER) AS zamowienia
+FROM zamowienia
+WHERE NOT klub
+GROUP BY klient
+ORDER BY klient
+```
+
+```{r s01-tabela-5}
+knitr::kable(sql5)
+```
+
+#### Rozwiązanie w R
+
+```{r s01-r-5}
+poza <- subset(zamowienia, !klub)
+adresaci <- sort(unique(poza$klient))
+r5 <- data.frame(klient = adresaci,
+                 zamowienia = as.integer(table(factor(poza$klient, levels = adresaci))))
+knitr::kable(r5)
+```
+
+#### Kontrola wyniku
+
+```{r s01-test-5}
+wzorzec5 <- data.frame(klient = c(3L, 4L), zamowienia = c(1L, 2L))
+stopifnot(
+  isTRUE(all.equal(sql5, r5, tolerance = 1e-8)),
+  isTRUE(all.equal(r5, wzorzec5, tolerance = 1e-8))
+)
+```
+
+**Przykładowa rekomendacja.** Zaproszenia można skierować do osób 3 i 4. Przed wysyłką warto potwierdzić bieżący status. Aby oszacować zainteresowanie w miesiącu, wylosowałbym osoby z pełnej listy kupujących spoza klubu z tego miesiąca i zapytał o chęć przystąpienia. Raportowałbym też brak odpowiedzi. Samo członkostwo nie mierzy chęci wstąpienia. Pominięcie klientów z dni roboczych może zniekształcić wynik.
+
+### Powtórka i samoocena
+
+Rano jechały cztery osoby, później dwie. Bartek jest w obu grupach, więc razem jest pięć osób. To przykład alternatywy nierozłącznej z [L02](../../teoria/logika/negacja-koniunkcja-i-alternatywa.md).
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Sprawdź, czy lista mieści się w limicie, osoby się nie powtarzają i żadna nie jest członkiem. Plan badania powinien określać badaną grupę, sposób pomiaru zainteresowania i przynajmniej jedno źródło błędu.
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj wybraną tabelę z wzorcem o tym samym numerze. Zachowaj nazwy i kolejność kolumn oraz porządek wierszy z przykładu. Funkcja zwraca `TRUE` lub opis różnicy. Uzasadnienie oceń według kryteriów powyżej.
+
+```{r s01-samoocena}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s01-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

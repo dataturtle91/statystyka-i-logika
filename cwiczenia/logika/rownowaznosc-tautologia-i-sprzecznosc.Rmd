@@ -1,0 +1,318 @@
+---
+title: "L05. Równoważność, tautologia i sprzeczność"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/rownowaznosc-tautologia-i-sprzecznosc.md)
+
+**Cel.** Sprawdź równoważność dwóch reguł zniżki na pełnej tabeli prawdy. Później oceń, czy zgodne sumy rabatów wystarczą do zatwierdzenia zmiany systemu.
+
+## Dane
+
+`p` oznacza status studenta, `q` członkostwo w klubie. `TRUE` to prawda, `FALSE` to fałsz. `expand.grid()` generuje wszystkie kombinacje obu odpowiedzi. Każde `id` wskazuje jedno wartościowanie. Nie ma braków.
+
+```{r l05-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przypadki <- expand.grid(q = c(FALSE, TRUE), p = c(FALSE, TRUE),
+                         KEEP.OUT.ATTRS = FALSE)
+przypadki <- data.frame(id = 1:4, p = przypadki$p, q = przypadki$q)
+DBI::dbWriteTable(con, "przypadki", przypadki, overwrite = TRUE)
+knitr::kable(przypadki)
+```
+
+## Zanim napiszesz kod
+
+1. Jaką wartość ma równoważność dwóch zdań fałszywych? A ich koniunkcja?
+2. Czy jedna zgodna decyzja wystarczy do dowodu równoważności reguł? Co rozstrzyga jedna różnica?
+3. **Na papierze.** Dla każdej pary wyznacz $A=p\lor q$ oraz $B=(\neg p)\to q$. Oblicz $A\leftrightarrow B$ i $A\land\neg B$. Nazwij rodzaj obu ostatnich formuł.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Kluczem w zadaniach 1–3 jest `id`. Wartości logiczne pozostaw w postaci logicznej. Odpowiedzi liczbowe w zadaniach 4 i 5 mają po jednym wierszu.
+
+### 1. Odtworzenie przykładu — Czy obie kasy przyznają te same zniżki?
+
+Dla każdego `id` pokaż `a`, `b`, `zgoda` (równoważność decyzji) i `utrata` (zniżka tylko według A). Zapisz B przez implikację rozwiniętą według L04. Które formuły są tautologiami, które sprzecznościami, a które przygodne?
+
+### 2. Zmiana założenia — Co zmienia wykluczenie podwójnego uprawnienia?
+
+Zamiast B zastosuj zasadę C „dokładnie jedno uprawnienie”. Przewidź, czy zgodność A i C pozostanie tautologią. Wypisz wyłącznie kontrprzykłady z kolumnami `id`, `p`, `q`, `a`, `cena_ulgowa_c`. Jak sklasyfikujesz teraz zdanie o zgodności?
+
+### Drugi zbiór danych do zadań 3–5
+
+Sklep porównuje uprawnienia do rabatu w starym systemie (`stary`) i po migracji (`nowy`). Każde `id` oznacza jeden zakup. Oba systemy wydały decyzję. `TRUE` oznacza przyznanie rabatu 10 zł, `FALSE` odmowę. Powtarzające się pary dotyczą różnych zakupów. Nie wiemy, który system poprawnie stosuje regulamin.
+
+```{r l05-dane-drugie}
+zakupy <- data.frame(
+  id = 1:8,
+  stary = c(FALSE, TRUE, TRUE, FALSE, TRUE, FALSE, TRUE, FALSE),
+  nowy  = c(FALSE, TRUE, FALSE, TRUE, TRUE, FALSE, FALSE, TRUE)
+)
+DBI::dbWriteTable(con, "zakupy", zakupy, overwrite = TRUE)
+knitr::kable(zakupy)
+```
+
+### 3. Samodzielne rozwiązanie — Czy zgadzają się decyzje po migracji?
+
+Przygotuj dla każdego zakupu `id`, `zgoda`, `tylko_stary`, `tylko_nowy`. Wyznacz zgodność przez dwie implikacje w przeciwnych kierunkach. Wyjaśnij różnicę między zgodnością i przyznaniem rabatu w obu systemach.
+
+### 4. Analiza błędu — Ten sam koszt, więc te same reguły?
+
+Raport stwierdza „Łączna kwota rabatów się zgadza, więc systemy są równoważne”. Oblicz `stary_zl`, `nowy_zl`, `rozne` (liczba różnych decyzji dla tych samych zakupów) i `zgoda_pct`. Podaj konkretną parę zakupów, której zmiany się znoszą. Zdiagnozuj błąd i popraw raport.
+
+### 5. Studium przypadku — Jak obsłużyć rozbieżności przed otwarciem sklepu?
+
+Można tymczasowo honorować rabat przy zgodzie choć jednego systemu lub tylko przy zgodzie obu. Pozostałe przypadki sporne można skierować do ręcznej kontroli. Podaj `koszt_lub`, `koszt_i` w złotych oraz `do_kontroli` (liczba wszystkich rozbieżności). Wybierz procedurę, uzasadnij koszt i ryzyko, wskaż brakujące informacje. Co można powiedzieć o przyszłych zakupach?
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r l05-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do L04. Czy zgodność zdania „jeśli p, to q” z jego odwrotnością jest tautologią? Podaj wartościowanie z różnicą i wartościowanie ze zgodnością.
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Tworzenie wszystkich kombinacji opisuje [dokumentacja `expand.grid()`](https://stat.ethz.ch/R-manual/R-devel/library/base/html/expand.grid.html). Zobacz [operatory logiczne DuckDB](https://duckdb.org/docs/stable/sql/expressions/logical_operators) i [wektorowe operatory logiczne R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Równoważność dwóch fałszów jest prawdziwa. Koniunkcja jest fałszywa.
+2. Jeden zgodny przypadek nie wystarczy. Jedna różnica obala równoważność.
+3. Dla par (0, 0), (0, 1), (1, 0), (1, 1) obie reguły dają 0, 1, 1, 1. Porównanie daje cztery jedynki, więc jest tautologią. Utrata daje cztery zera, więc jest sprzecznością.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r l05-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Czy obie kasy przyznają te same zniżki?
+
+Implikację z poprzednikiem „nie jest studentem” zapisujemy jako negację tego poprzednika lub członkostwo. Porównanie dwóch znanych wartości logicznych przez `=` w SQL i `==` w R odpowiada równoważności. Dodatkowo sprawdzamy, czy generator pokrył wszystkie cztery pary.
+
+#### Rozwiązanie w SQL
+
+```{sql l05-sql-1, connection=con, output.var="sql1"}
+WITH reguly AS (
+  SELECT id, p OR q AS a, (NOT (NOT p)) OR q AS b
+  FROM przypadki
+)
+SELECT id, a, b, (a = b) AS zgoda, a AND NOT b AS utrata
+FROM reguly ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l05-r-1}
+x <- przypadki[order(przypadki$id), ]
+stopifnot(nrow(unique(x[c("p", "q")])) == 4L, !anyNA(x))
+implikacja <- function(poprzednik, nastepnik) (!poprzednik) | nastepnik
+a <- x$p | x$q
+b <- implikacja(!x$p, x$q)
+r1 <- data.frame(id = x$id, a, b, zgoda = a == b, utrata = a & !b)
+```
+
+#### Kontrola wyniku
+
+```{r l05-test-1}
+wzorzec1 <- data.frame(id = 1:4, a = c(FALSE, TRUE, TRUE, TRUE),
+                       b = c(FALSE, TRUE, TRUE, TRUE), zgoda = TRUE, utrata = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Zgoda jest tautologią, a utrata sprzecznością. Obie reguły zniżki są przygodne, bo odmawiają przy parze (0, 0), a w pozostałych przypadkach przyznają zniżkę. Tabela wyczerpuje wszystkie możliwości, więc potwierdza równoważność reguł.
+
+### 2. Co zmienia wykluczenie podwójnego uprawnienia?
+
+W SQL żądamy co najmniej jednego uprawnienia i wykluczamy oba naraz. W R alternatywę rozłączną wyraża `xor()`. Zachowujemy wiersze z różnymi decyzjami.
+
+#### Rozwiązanie w SQL
+
+```{sql l05-sql-2, connection=con, output.var="sql2"}
+WITH oceny AS (
+  SELECT id, p, q, p OR q AS a,
+         (p OR q) AND NOT (p AND q) AS cena_ulgowa_c
+  FROM przypadki
+)
+SELECT id, p, q, a, cena_ulgowa_c FROM oceny
+WHERE a <> cena_ulgowa_c ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l05-r-2}
+oceny <- data.frame(x, a = a, cena_ulgowa_c = xor(x$p, x$q))
+r2 <- subset(oceny, a != cena_ulgowa_c)
+r2 <- r2[order(r2$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l05-test-2}
+wzorzec2 <- data.frame(id = 4L, p = TRUE, q = TRUE, a = TRUE, cena_ulgowa_c = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Student należący do klubu traci zniżkę. Zgodność jest przygodna, bo zachodzi dla trzech par i zawodzi dla czwartej. Jedna różnica wystarcza do odrzucenia równoważności. Nie wiemy, ilu klientów odczuje zmianę.
+
+### 3. Czy zgadzają się decyzje po migracji?
+
+Każda implikacja wyklucza jeden kierunek rozbieżności. Ich koniunkcja dopuszcza zarówno dwie zgody na rabat, jak i dwie odmowy.
+
+#### Rozwiązanie w SQL
+
+```{sql l05-sql-3, connection=con, output.var="sql3"}
+SELECT id, ((NOT stary) OR nowy) AND ((NOT nowy) OR stary) AS zgoda,
+       stary AND NOT nowy AS tylko_stary,
+       nowy AND NOT stary AS tylko_nowy
+FROM zakupy ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l05-r-3}
+z <- zakupy[order(zakupy$id), ]
+r3 <- with(z, data.frame(
+  id, zgoda = implikacja(stary, nowy) & implikacja(nowy, stary),
+  tylko_stary = stary & !nowy, tylko_nowy = nowy & !stary
+))
+```
+
+#### Kontrola wyniku
+
+```{r l05-test-3}
+wzorzec3 <- data.frame(
+  id = 1:8, zgoda = c(TRUE, TRUE, FALSE, FALSE, TRUE, TRUE, FALSE, FALSE),
+  tylko_stary = c(FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, FALSE),
+  tylko_nowy = c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE)
+)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Zgodne są zakupy 1, 2, 5 i 6. Przy 1 i 6 wystąpiły dwie odmowy. Wspólne przyznanie rabatu dotyczy tylko 2 i 5. Zgodność systemów sama nie potwierdza poprawności decyzji.
+
+### 4. Ten sam koszt, więc te same reguły?
+
+Sumujemy kwoty w każdym systemie, lecz zgodność oceniamy na parach dotyczących tego samego identyfikatora. W R średnia znanych wartości logicznych daje udział prawd.
+
+#### Rozwiązanie w SQL
+
+```{sql l05-sql-4, connection=con, output.var="sql4"}
+SELECT CAST(10 * COUNT(*) FILTER (WHERE stary) AS INTEGER) AS stary_zl,
+       CAST(10 * COUNT(*) FILTER (WHERE nowy) AS INTEGER) AS nowy_zl,
+       CAST(COUNT(*) FILTER (WHERE stary <> nowy) AS INTEGER) AS rozne,
+       100.0 * COUNT(*) FILTER (WHERE stary = nowy) / COUNT(*) AS zgoda_pct
+FROM zakupy
+```
+
+#### Rozwiązanie w R
+
+```{r l05-r-4}
+r4 <- data.frame(stary_zl = 10 * sum(z$stary), nowy_zl = 10 * sum(z$nowy),
+                 rozne = sum(!r3$zgoda), zgoda_pct = 100 * mean(r3$zgoda))
+```
+
+#### Kontrola wyniku
+
+```{r l05-test-4}
+wzorzec4 <- data.frame(stary_zl = 40, nowy_zl = 40, rozne = 4L, zgoda_pct = 50)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Zakup 3 traci 10 zł rabatu, zakup 4 tyle samo zyskuje. Zawiodło założenie, że suma identyfikuje odbiorców. Oba systemy naliczyły po 40 zł, lecz różnią się przy czterech z ośmiu zakupów. To wystarcza, by odrzucić twierdzenie o identycznych decyzjach.
+
+### 5. Jak obsłużyć rozbieżności przed otwarciem sklepu?
+
+Alternatywa liczy każdy zakup z rabatem tylko raz, również przy dwóch zgodach. Koniunkcja zawęża grupę do wspólnych przyznań. Do wyjaśnienia kierujemy wszystkie pary o różnych wartościach.
+
+#### Rozwiązanie w SQL
+
+```{sql l05-sql-5, connection=con, output.var="sql5"}
+SELECT CAST(10 * COUNT(*) FILTER (WHERE stary OR nowy) AS INTEGER) AS koszt_lub,
+       CAST(10 * COUNT(*) FILTER (WHERE stary AND nowy) AS INTEGER) AS koszt_i,
+       CAST(COUNT(*) FILTER (WHERE stary <> nowy) AS INTEGER) AS do_kontroli
+FROM zakupy
+```
+
+#### Rozwiązanie w R
+
+```{r l05-r-5}
+r5 <- with(z, data.frame(koszt_lub = 10 * sum(stary | nowy),
+                         koszt_i = 10 * sum(stary & nowy),
+                         do_kontroli = sum(xor(stary, nowy))))
+```
+
+#### Kontrola wyniku
+
+```{r l05-test-5}
+wzorzec5 <- data.frame(koszt_lub = 60, koszt_i = 20, do_kontroli = 4L)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Pierwsza polityka obejmuje sześć zakupów i kosztuje 60 zł, druga dwa zakupy i kosztuje 20 zł. Cztery rozbieżności odpowiadają za całą różnicę.
+
+**Przykładowa rekomendacja.** Gdy priorytetem jest uniknięcie odmowy obiecanego rabatu, tymczasowo uznałbym obie podstawy i sprawdził zakupy 3, 4, 7 i 8. Jeśli rabat wymaga udokumentowanego uprawnienia, można wstrzymać decyzje sporne do weryfikacji. Potrzebne są regulamin i dane wejściowe dla każdego zakupu. Osiem par decyzji nie opisuje wszystkich możliwych danych klientów ani przyszłego kosztu.
+
+### Powtórka i samoocena
+
+Nie. Dla (1, 0) implikacja jest fałszywa, a odwrotna prawdziwa. Dla (1, 1) obie są prawdziwe. Zgodność implikacji z odwrotnością jest przygodna.
+
+**Kryteria samooceny.** Czy rozróżniasz wartość równoważności w jednym wierszu i dowód dla wszystkich wartościowań? Czy wskazujesz dwie przeciwne zmiany kosztu i potrafisz uzasadnić sposób rozpatrzenia spornych zakupów bez zakładania poprawności jednego systemu?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r l05-samoocena}
+bledny <- r1
+bledny$zgoda[1] <- FALSE
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r l05-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

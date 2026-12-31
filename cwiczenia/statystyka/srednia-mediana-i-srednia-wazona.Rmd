@@ -1,0 +1,317 @@
+---
+title: "S05. Średnia, mediana i średnia ważona"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/srednia-mediana-i-srednia-wazona.md)
+
+**Cel.** Dobierz miarę czasu przejazdu, a następnie odtwórz średnią dla całego punktu obsługi z raportów dwóch zespołów.
+
+## Dane
+
+Każde `id` identyfikuje odrębny kurs, `minuty` to czas przejazdu. Pierwsze cztery kursy stanowią punkt odniesienia. Piąty odbył się podczas objazdu. Wszystkie czasy są znane.
+
+```{r s05-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+kursy <- data.frame(id = 1:5, minuty = c(10, 12, 14, 16, 98))
+DBI::dbWriteTable(con, "kursy", kursy, overwrite = TRUE)
+knitr::kable(kursy)
+```
+
+## Zanim napiszesz kod
+
+1. Którą miarę pomnożysz przez liczbę zmierzonych kursów, żeby odzyskać łączny czas?
+2. Jak wyznaczyć medianę czterech znanych czasów?
+3. **Na papierze.** Oblicz sumę, średnią i medianę pierwszych czterech przejazdów. Powtórz po dodaniu objazdu.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Czasy podawaj w minutach. Zachowaj pełną dokładność do prezentacji. Jednowierszowe wyniki nie wymagają sortowania.
+
+### 1. Odtworzenie przykładu — Ile trwał zwykły kurs?
+
+Dla pierwszych czterech kursów zwróć jeden wiersz `n`, `suma`, `srednia`, `mediana`. Wyjaśnij, czy przejazd trwający dokładnie tyle co mediana musiał się odbyć.
+
+### 2. Zmiana założenia — Jak silnie wpłynie objazd?
+
+Przewidź, która miara przesunie się bardziej. Dla pięciu kursów podaj `srednia`, `mediana`, a także przyrosty `zmiana_sredniej` i `zmiana_mediany` względem zadania 1. Która liczba przyda się do rozliczenia łącznego czasu?
+
+### Drugi zbiór danych do zadań 3–5
+
+Jedno `id` oznacza jedną zakończoną rozmowę z konsultantem. Czasy w minutach są nieujemne. `NA` w R przechodzi do SQL jako `NULL`. Rozmowa 4 miała miejsce, ale nie znamy jej czasu. Poza scenariuszem w zadaniu 5 używaj tylko znanych pomiarów do obliczania miar czasu.
+
+```{r s05-dane-drugie}
+rozmowy <- data.frame(
+  id = 1:6, zespol = c("A", "A", "A", "A", "B", "B"),
+  minuty = c(4, 6, 8, NA_real_, 18, 22)
+)
+DBI::dbWriteTable(con, "rozmowy", rozmowy, overwrite = TRUE)
+knitr::kable(rozmowy)
+```
+
+### 3. Samodzielne rozwiązanie — Co powinno trafić do raportów zespołów?
+
+Według klucza `zespol` podaj `rozmowy` (wszystkie), `znane`, `srednia`, `mediana`. Której liczebności można użyć jako wagi średniej? Uzasadnij wybór.
+
+### 4. Analiza błędu — Czy średnia ze średnich wystarczy?
+
+Raport głosi „Średnia zmierzonych rozmów to 13 minut, bo zespoły mają średnie 6 i 20”. Pokaż w jednym wierszu `bez_wag`, `wazona` z raportów grup i `bezposrednia` z czasów. Użyj danych jako kontrprzykładu, nazwij błędne założenie i popraw raport.
+
+### 5. Studium przypadku — Czy potwierdzić cel 12 minut?
+
+Kierownik chce potwierdzić średnią najwyżej 12 minut dla wszystkich sześciu rozmów. Sprawdź dwa możliwe czasy rozmowy 4, równe 10 i 20 minut. Według `uzupelnienie` podaj `srednia`, `mediana` i logiczne `cel`. Wyznacz także na papierze graniczny czas rozmowy 4. Zaproponuj komunikat i potrzebne źródło danych. Czy mediana może zastąpić umówioną miarę?
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s05-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do S04. Dwie grupy mają po dwa pomiary. Czy ze średnich grup odtworzysz średnią ogólną? Czy tak samo zadziała uśrednienie median dla grup (1, 100) i (2, 3)?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Sposób użycia wag opisuje [dokumentacja średniej ważonej w R](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/weighted.mean.html). Zobacz też [funkcje agregujące DuckDB](https://duckdb.org/docs/stable/sql/functions/aggregates).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Średnią arytmetyczną przy równych wagach przejazdów.
+2. Po uporządkowaniu bierzemy średnią drugiego i trzeciego czasu.
+3. Najpierw mamy 52, 13 i 13 minut. Z objazdem suma wynosi 150, średnia 30, a mediana 14 minut.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s05-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Ile trwał zwykły kurs?
+
+Najpierw ograniczamy dane do identyfikatorów 1–4. W SQL zliczamy wiersze po wyborze, a w R mierzymy długość wektora czasów.
+
+#### Rozwiązanie w SQL
+
+```{sql s05-sql-1, connection=con, output.var="sql1"}
+SELECT CAST(COUNT(*) AS INTEGER) AS n, SUM(minuty) AS suma,
+       AVG(minuty) AS srednia, MEDIAN(minuty) AS mediana
+FROM kursy WHERE id <= 4
+```
+
+#### Rozwiązanie w R
+
+```{r s05-r-1}
+zwykle <- kursy$minuty[kursy$id <= 4]
+r1 <- data.frame(n = length(zwykle), suma = sum(zwykle),
+                 srednia = mean(zwykle), mediana = median(zwykle))
+```
+
+#### Kontrola wyniku
+
+```{r s05-test-1}
+wzorzec1 <- data.frame(n = 4L, suma = 52, srednia = 13, mediana = 13)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Obie miary dają 13 minut. Mediana leży między 12 i 14. Żaden z czterech kursów nie trwał dokładnie 13 minut.
+
+### 2. Jak silnie wpłynie objazd?
+
+Porównujemy cały zbiór z pierwszą czwórką. W SQL `FILTER` ogranicza tylko wskazany agregat. W R korzystamy z własnego wyniku sprzed zmiany.
+
+#### Rozwiązanie w SQL
+
+```{sql s05-sql-2, connection=con, output.var="sql2"}
+SELECT AVG(minuty) AS srednia, MEDIAN(minuty) AS mediana,
+       AVG(minuty) - AVG(minuty) FILTER (WHERE id <= 4) AS zmiana_sredniej,
+       MEDIAN(minuty) - MEDIAN(minuty) FILTER (WHERE id <= 4) AS zmiana_mediany
+FROM kursy
+```
+
+#### Rozwiązanie w R
+
+```{r s05-r-2}
+x <- kursy$minuty
+r2 <- data.frame(srednia = mean(x), mediana = median(x),
+                 zmiana_sredniej = mean(x) - r1$srednia,
+                 zmiana_mediany = median(x) - r1$mediana)
+```
+
+#### Kontrola wyniku
+
+```{r s05-test-2}
+wzorzec2 <- data.frame(srednia = 30, mediana = 14,
+                       zmiana_sredniej = 17, zmiana_mediany = 1)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Średnia rośnie o 17 minut, mediana o minutę. Do rozliczenia pasuje średnia, bo 5 razy 30 daje 150 minut. Z pojedynczego objazdu nie wyznaczymy częstości przyszłych objazdów.
+
+### 3. Co powinno trafić do raportów zespołów?
+
+SQL liczy wiersze i niepuste czasy oddzielnie. W R dzielimy pomiary według zespołu. Zostawiamy brak do policzenia rozmów, a usuwamy go dopiero przy podsumowaniu czasów.
+
+#### Rozwiązanie w SQL
+
+```{sql s05-sql-3, connection=con, output.var="sql3"}
+SELECT zespol, CAST(COUNT(*) AS INTEGER) AS rozmowy,
+       CAST(COUNT(minuty) AS INTEGER) AS znane,
+       AVG(minuty) AS srednia, MEDIAN(minuty) AS mediana
+FROM rozmowy GROUP BY zespol ORDER BY zespol
+```
+
+#### Rozwiązanie w R
+
+```{r s05-r-3}
+grupy <- split(rozmowy$minuty, rozmowy$zespol)
+r3 <- do.call(rbind, lapply(sort(names(grupy)), function(nazwa) {
+  x <- grupy[[nazwa]]
+  data.frame(zespol = nazwa, rozmowy = length(x), znane = sum(!is.na(x)),
+             srednia = mean(x, na.rm = TRUE), mediana = median(x, na.rm = TRUE))
+}))
+```
+
+#### Kontrola wyniku
+
+```{r s05-test-3}
+wzorzec3 <- data.frame(zespol = c("A", "B"), rozmowy = c(4L, 2L),
+                       znane = c(3L, 2L), srednia = c(6, 20), mediana = c(6, 20))
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Średnia A opisuje trzy czasy, choć w zespole odbyły się cztery rozmowy. Wagi wynoszą 3 i 2. Dane nie wystarczają do oceny jakości obsługi.
+
+### 4. Czy średnia ze średnich wystarczy?
+
+Każdą średnią mnożymy przez liczbę znanych pomiarów. Suma iloczynów odtwarza łączny czas. W R `weighted.mean()` normalizuje wagi przez ich sumę.
+
+#### Rozwiązanie w SQL
+
+```{sql s05-sql-4, connection=con, output.var="sql4"}
+WITH grupy AS (
+  SELECT zespol, COUNT(minuty) AS n, AVG(minuty) AS m
+  FROM rozmowy GROUP BY zespol
+)
+SELECT AVG(m) AS bez_wag, SUM(n * m) / SUM(n) AS wazona,
+       (SELECT AVG(minuty) FROM rozmowy) AS bezposrednia
+FROM grupy
+```
+
+#### Rozwiązanie w R
+
+```{r s05-r-4}
+r4 <- data.frame(bez_wag = mean(r3$srednia),
+                 wazona = weighted.mean(r3$srednia, r3$znane),
+                 bezposrednia = mean(rozmowy$minuty, na.rm = TRUE))
+```
+
+#### Kontrola wyniku
+
+```{r s05-test-4}
+wzorzec4 <- data.frame(bez_wag = 13, wazona = 58 / 5, bezposrednia = 11.6)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Raport nadał równą wagę zespołom o różnych liczbach pomiarów. Pięć zmierzonych rozmów zajęło 58 minut, średnio 11,6 minuty. O wszystkich sześciu rozmowach nie można jeszcze tego powiedzieć.
+
+### 5. Czy potwierdzić cel 12 minut?
+
+Każdy scenariusz dotyczy całego rejestru. W SQL tworzymy po jednej kopii dla każdej wartości zastępczej. W R podstawiamy czas tylko w miejscu braku. Próg sprawdzamy przed zaokrągleniem.
+
+#### Rozwiązanie w SQL
+
+```{sql s05-sql-5, connection=con, output.var="sql5"}
+WITH opcje(uzupelnienie) AS (VALUES (10), (20)),
+dane AS (
+  SELECT uzupelnienie, COALESCE(minuty, uzupelnienie) AS czas
+  FROM rozmowy CROSS JOIN opcje
+)
+SELECT uzupelnienie, AVG(czas) AS srednia, MEDIAN(czas) AS mediana,
+       AVG(czas) <= 12 AS cel
+FROM dane GROUP BY uzupelnienie ORDER BY uzupelnienie
+```
+
+#### Rozwiązanie w R
+
+```{r s05-r-5}
+r5 <- do.call(rbind, lapply(c(10, 20), function(u) {
+  x <- rozmowy$minuty
+  x[is.na(x)] <- u
+  data.frame(uzupelnienie = u, srednia = mean(x), mediana = median(x),
+             cel = mean(x) <= 12)
+}))
+r5 <- r5[order(r5$uzupelnienie), ]
+```
+
+#### Kontrola wyniku
+
+```{r s05-test-5}
+wzorzec5 <- data.frame(uzupelnienie = c(10, 20), srednia = c(68 / 6, 13),
+                       mediana = c(9, 13), cel = c(TRUE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Przy 10 minutach średnia wynosi około 11,33 minuty, przy 20 wynosi 13 minut. Budżet to 6 razy 12, czyli 72 minuty. Po odjęciu 58 pozostaje 14 minut. Dokładnie 14 jeszcze spełnia cel.
+
+**Przykładowa rekomendacja.** Podałbym 11,6 minuty dla pięciu zmierzonych rozmów i poprosił o czas rozpoczęcia oraz zakończenia czwartej. Można wstrzymać cały raport, jeśli wymaga pełnych danych. Scenariusze nie są pomiarami. Mediana odpowiada na inne pytanie i nie zastąpi średniej w tej umowie.
+
+### Powtórka i samoocena
+
+Przy równych liczebnościach wystarczy prosta średnia średnich. Mediany grup to 50,5 i 2,5, a ich średnia wynosi 26,5. Po połączeniu danych środkowe są 2 i 3, więc mediana wynosi 2,5.
+
+**Kryteria samooceny.** Czy wagi odtwarzają sumę znanych czasów? Czy wskazujesz konkretny kontrprzykład, poprawnie uwzględniasz równość z progiem i oddzielasz pomiar od założenia?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s05-samoocena}
+bledny <- r4
+bledny$wazona <- 13
+stopifnot(isTRUE(sprawdz(sql4, wzorzec4)), !isTRUE(sprawdz(bledny, wzorzec4)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s05-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

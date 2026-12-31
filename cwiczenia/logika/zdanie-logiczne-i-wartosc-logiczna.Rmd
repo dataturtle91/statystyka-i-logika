@@ -1,0 +1,336 @@
+---
+title: "L01. Zdanie logiczne i wartość logiczna"
+output:
+  html_document:
+    df_print: paged
+---
+
+[Wróć do teorii](../../teoria/logika/zdanie-logiczne-i-wartosc-logiczna.md)
+
+**Cel.** Przypisz wartości logiczne zdaniom o odjazdach i sprawdź, kiedy zmiana definicji zmienia odpowiedź.
+
+## Dane
+
+Dane są fikcyjne. Każdy wiersz opisuje jeden kurs na tym samym przystanku w tym samym dniu. Obie kolumny czasu podają minuty od 08:00, więc 5 oznacza 08:05. Znamy wszystkie godziny odjazdu. `TRUE` oznacza prawdę, a `FALSE` fałsz.
+
+```{r l01-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+kursy <- data.frame(
+  kurs = c("A", "B", "C", "D"),
+  plan = c(10L, 5L, 15L, 20L),
+  odjazd = c(10L, 10L, 10L, 27L)
+)
+DBI::dbWriteTable(con, "kursy", kursy, overwrite = TRUE)
+knitr::kable(kursy)
+```
+
+## Zanim napiszesz kod
+
+1. Które wypowiedzi mają wartość logiczną w opisanym rozkładzie? „Kurs A odjechał o 08:15”, „Kiedy odjechał B?”, „Poczekaj na C!”.
+2. Czego brakuje, by sprawdzić stwierdzenie „ten kurs był zdecydowanie za późno”?
+3. **Na papierze.** Oblicz odchylenia od planu dla A, B i C. Oceń zdanie „odjazd nastąpił przed planem” osobno dla każdego z tych kursów.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Zapisz przewidywanie oraz krótkie uzasadnienie. W bloku „Własne próby” możesz przetestować swój kod. Rozwiązania i klucz znajdziesz po wszystkich zadaniach.
+
+### 1. Odtworzenie przykładu — Ta sama godzina, różne odpowiedzi
+
+Dla każdego kursu oceń dwa zdania. Pierwsze brzmi „kurs odjechał o 08:10”, drugie „kurs odjechał później niż planowano”. Przygotuj tabelę z literą kursu i dwiema wartościami logicznymi. Czy sam rozkład bez faktycznych godzin wystarczyłby do oceny drugiego zdania?
+
+### 2. Zmiana założenia — Pięć minut na granicy
+
+Przewoźnik porównuje reguły „co najmniej pięć minut po planie” oraz „więcej niż pięć minut po planie”. Przed obliczeniami wskaż kurs, dla którego przewidujesz zmianę oceny. Pokaż dla każdego kursu różnicę w minutach i wyniki obu porównań.
+
+### Drugi zbiór danych do zadań 3–5
+
+W fikcyjnym centrum obsługi rejestrujemy czas do pierwszej odpowiedzi w minutach. Każde zgłoszenie obsłużono, ale dla jednego zaginął pomiar. Regulamin wymaga odpowiedzi najpóźniej po 10 minutach. Brak pomiaru to `NA` w R i `NULL` w SQL.
+
+```{r l01-dane-drugie}
+zgloszenia <- data.frame(
+  id = 1:5,
+  minuty = c(6L, 10L, 11L, NA_integer_, 7L)
+)
+DBI::dbWriteTable(con, "zgloszenia", zgloszenia, overwrite = TRUE)
+knitr::kable(zgloszenia)
+```
+
+### 3. Samodzielne rozwiązanie — Jak przełożyć obietnicę na warunek?
+
+Zapisz własnymi słowami, co znaczy „najpóźniej po 10 minutach”. Przygotuj tabelę z numerem zgłoszenia i wynikiem oceny tego zdania dla każdego wiersza. Zachowaj informację o tym, czego nie da się ustalić.
+
+### 4. Analiza błędu — Czy brak potwierdzenia oznacza przekroczenie?
+
+Raport zalicza do spóźnionych każde zgłoszenie bez potwierdzonej terminowości. Dla każdego numeru porównaj flagę z raportu z poprawnym wynikiem zdania „odpowiedź zajęła więcej niż 10 minut”. Wskaż kontrprzykład i zaproponuj poprawkę do raportu.
+
+### 5. Studium przypadku — Czy można ogłosić spełnienie celu?
+
+Kierownik chce ogłosić, że co najmniej 80% wszystkich pięciu odpowiedzi mieściło się w limicie. W jednym wierszu pokaż odsetek terminowych odpowiedzi wśród zmierzonych oraz najmniejszy i największy możliwy odsetek wśród wszystkich zgłoszeń. Napisz komunikat dla kierownika i zaproponuj dalsze działanie.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmieniaj numer w nazwach obiektów dla kolejnych zadań. Zachowaj swoje wyniki do porównania.
+
+```{r l01-proby}
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Moje uzasadnienie
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Czy zdania „co najmniej 80% wszystkich odpowiedzi było terminowych” i „co najmniej 80% zmierzonych odpowiedzi było terminowych” mają w tym raporcie ten sam status? Nazwij zbiór, którego dotyczy każde zdanie.
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Pierwsza wypowiedź jest zdaniem fałszywym. Druga jest pytaniem, a trzecia poleceniem.
+2. Trzeba wskazać kurs, określić mierzalne znaczenie słów „zdecydowanie za późno” oraz znać planowany i faktyczny czas.
+3. Odchylenia to kolejno 0, +5 i −5 minut. Tylko dla C zdanie jest prawdziwe.
+
+### 1. Ta sama godzina, różne odpowiedzi
+
+#### Rozwiązanie w SQL
+
+Porównujemy wartości bezpośrednio w `SELECT`. Dzięki temu w tabeli pozostają także te kursy, dla których zdanie jest fałszywe.
+
+```{sql l01-sql-1, connection=con, output.var="sql1"}
+SELECT kurs,
+       odjazd = 10 AS o_0810,
+       odjazd > plan AS po_planie
+FROM kursy
+ORDER BY kurs
+```
+
+```{r l01-tabela-1}
+knitr::kable(sql1)
+```
+
+#### Rozwiązanie w R
+
+```{r l01-r-1}
+dane <- kursy[order(kursy$kurs), ]
+r1 <- data.frame(
+  kurs = dane$kurs,
+  o_0810 = dane$odjazd == 10,
+  po_planie = dane$odjazd > dane$plan
+)
+knitr::kable(r1)
+```
+
+#### Kontrola wyniku
+
+```{r l01-test-1}
+wzorzec1 <- data.frame(
+  kurs = c("A", "B", "C", "D"),
+  o_0810 = c(TRUE, TRUE, TRUE, FALSE),
+  po_planie = c(FALSE, TRUE, FALSE, TRUE)
+)
+stopifnot(
+  isTRUE(all.equal(sql1, r1, tolerance = 1e-8)),
+  isTRUE(all.equal(r1, wzorzec1, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Kursy A, B i C odjechały o 08:10. Spośród nich tylko B odjechał po planie. Kurs D odjechał po planie o innej godzinie. Sam rozkład nie mówi, kiedy kierowca rzeczywiście odjechał.
+
+### 2. Pięć minut na granicy
+
+#### Rozwiązanie w SQL
+
+Odejmujemy czas planowany od rzeczywistego. Ujemna różnica oznacza odjazd przed czasem. Operator `>=` dopuszcza równość, a `>` ją wyklucza.
+
+```{sql l01-sql-2, connection=con, output.var="sql2"}
+SELECT kurs, odjazd - plan AS roznica,
+       odjazd - plan >= 5 AS co_najmniej_5,
+       odjazd - plan > 5 AS ponad_5
+FROM kursy
+ORDER BY kurs
+```
+
+```{r l01-tabela-2}
+knitr::kable(sql2)
+```
+
+#### Rozwiązanie w R
+
+```{r l01-r-2}
+roznica <- dane$odjazd - dane$plan
+r2 <- data.frame(
+  kurs = dane$kurs, roznica = roznica,
+  co_najmniej_5 = roznica >= 5,
+  ponad_5 = roznica > 5
+)
+knitr::kable(r2)
+```
+
+#### Kontrola wyniku
+
+```{r l01-test-2}
+wzorzec2 <- data.frame(
+  kurs = c("A", "B", "C", "D"), roznica = c(0L, 5L, -5L, 7L),
+  co_najmniej_5 = c(FALSE, TRUE, FALSE, TRUE),
+  ponad_5 = c(FALSE, FALSE, FALSE, TRUE)
+)
+stopifnot(
+  isTRUE(all.equal(sql2, r2, tolerance = 1e-8)),
+  isTRUE(all.equal(r2, wzorzec2, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Kurs B odjechał dokładnie pięć minut po planie. Spełnia pierwszy warunek i nie spełnia drugiego. Dla kursu D oba zdania są prawdziwe. Dane pozwalają ocenić każdą z reguł, ale wybór obowiązującej definicji wymaga znajomości regulaminu.
+
+### 3. Jak przełożyć obietnicę na warunek?
+
+#### Rozwiązanie w SQL
+
+Granica 10 minut należy do dozwolonego przedziału. Porównanie z brakującym czasem daje w SQL wynik nieznany (`UNKNOWN`). Po odczycie do R zobaczymy w tym miejscu `NA`.
+
+```{sql l01-sql-3, connection=con, output.var="sql3"}
+SELECT id, minuty <= 10 AS w_terminie
+FROM zgloszenia
+ORDER BY id
+```
+
+```{r l01-tabela-3}
+knitr::kable(sql3)
+```
+
+#### Rozwiązanie w R
+
+```{r l01-r-3}
+z <- zgloszenia[order(zgloszenia$id), ]
+r3 <- data.frame(id = z$id, w_terminie = z$minuty <= 10)
+knitr::kable(r3)
+```
+
+#### Kontrola wyniku
+
+```{r l01-test-3}
+wzorzec3 <- data.frame(id = 1:5, w_terminie = c(TRUE, TRUE, FALSE, NA, TRUE))
+stopifnot(
+  isTRUE(all.equal(sql3, r3, tolerance = 1e-8)),
+  isTRUE(all.equal(r3, wzorzec3, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Odpowiedź w dziesiątej minucie spełnia wymóg. Dla zgłoszenia 4 brak pomiaru uniemożliwia ocenę. Rzeczywista odpowiedź albo zmieściła się w limicie, albo go przekroczyła. Nieznany wynik porównania opisuje stan naszych danych.
+
+### 4. Czy brak potwierdzenia oznacza przekroczenie?
+
+#### Rozwiązanie w SQL
+
+Pierwsza kolumna celowo zastępuje nieznany wynik wartością prawda. Druga zachowuje informację o braku pomiaru. `COALESCE` wybiera pierwszą wartość różną od `NULL`.
+
+```{sql l01-sql-4, connection=con, output.var="sql4"}
+SELECT id,
+       COALESCE(minuty > 10, TRUE) AS raport,
+       minuty > 10 AS przekroczono
+FROM zgloszenia
+ORDER BY id
+```
+
+```{r l01-tabela-4}
+knitr::kable(sql4)
+```
+
+#### Rozwiązanie w R
+
+```{r l01-r-4}
+po_limicie <- z$minuty > 10
+r4 <- data.frame(id = z$id, raport = ifelse(is.na(po_limicie), TRUE, po_limicie),
+                 przekroczono = po_limicie)
+knitr::kable(r4)
+```
+
+#### Kontrola wyniku
+
+```{r l01-test-4}
+wzorzec4 <- data.frame(id = 1:5,
+  raport = c(FALSE, FALSE, TRUE, TRUE, FALSE),
+  przekroczono = c(FALSE, FALSE, TRUE, NA, FALSE))
+stopifnot(
+  isTRUE(all.equal(sql4, r4, tolerance = 1e-8)),
+  isTRUE(all.equal(r4, wzorzec4, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Raport przypisuje zgłoszeniu 4 spóźnienie. Gdyby odzyskany czas wynosił osiem minut, ta etykieta byłaby fałszywa. Pewne przekroczenie dotyczy tylko zgłoszenia 3. Braki powinny mieć własną pozycję w raporcie.
+
+### 5. Czy można ogłosić spełnienie celu?
+
+#### Rozwiązanie w SQL
+
+Przyjmujemy dwa skrajne scenariusze dla nieznanego pomiaru. W pierwszym brakujący czas przekroczył limit, w drugim zmieścił się w nim. Oba warianty zachowują pięć zgłoszeń w mianowniku.
+
+```{sql l01-sql-5, connection=con, output.var="sql5"}
+WITH podsumowanie AS (
+  SELECT COUNT(*) AS n, COUNT(minuty) AS znane,
+         COUNT(*) FILTER (WHERE minuty <= 10) AS terminowe
+  FROM zgloszenia
+)
+SELECT 100.0 * terminowe / NULLIF(znane, 0) AS wsrod_znanych,
+       100.0 * terminowe / n AS minimum_proc,
+       100.0 * (terminowe + n - znane) / n AS maksimum_proc
+FROM podsumowanie
+```
+
+```{r l01-tabela-5}
+knitr::kable(sql5)
+```
+
+#### Rozwiązanie w R
+
+```{r l01-r-5}
+termin <- zgloszenia$minuty <= 10
+n <- length(termin)
+sukcesy <- sum(termin, na.rm = TRUE)
+braki <- sum(is.na(termin))
+r5 <- data.frame(wsrod_znanych = 100 * mean(termin, na.rm = TRUE),
+                 minimum_proc = 100 * sukcesy / n,
+                 maksimum_proc = 100 * (sukcesy + braki) / n)
+knitr::kable(r5)
+```
+
+#### Kontrola wyniku
+
+```{r l01-test-5}
+wzorzec5 <- data.frame(wsrod_znanych = 75, minimum_proc = 60, maksimum_proc = 80)
+stopifnot(
+  isTRUE(all.equal(sql5, r5, tolerance = 1e-8)),
+  isTRUE(all.equal(r5, wzorzec5, tolerance = 1e-8))
+)
+```
+
+**Przykładowa rekomendacja.** Trzy z czterech znanych odpowiedzi były terminowe. Wśród wszystkich pięciu udział wynosi 60% albo 80%. Osiągnięcie celu pozostaje możliwe, ale niepotwierdzone. Przed ogłoszeniem wyniku poszukałbym w dzienniku systemowym godziny utworzenia i pierwszej odpowiedzi dla zgłoszenia 4.
+
+### Powtórka i samoocena
+
+Pierwsze dotyczy pięciu zgłoszeń i nie można go rozstrzygnąć na podstawie raportu. Drugie dotyczy czterech znanych czasów i jest fałszywe. Zmiana grupy odniesienia zmienia znaczenie wyniku, podobnie jak w [S01](../../teoria/statystyka/populacja-proba-i-jednostka-obserwacji.md).
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Podaj oba mianowniki, odróżnij wynik nieznany od fałszu i pokaż, który możliwy czas przesądzałby o spełnieniu celu. Zaproponuj sposób sprawdzenia brakującego pomiaru.
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj wybraną tabelę z wzorcem o tym samym numerze. Zachowaj nazwy i kolejność kolumn oraz porządek wierszy z przykładu. Funkcja zwraca `TRUE` lub opis różnicy. Uzasadnienie oceń według kryteriów powyżej.
+
+```{r l01-samoocena}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+Porównania i braki opisują dokumentacje [DuckDB](https://duckdb.org/docs/stable/sql/data_types/nulls) i [R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Comparison.html).
+
+## Zakończenie
+
+```{r l01-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

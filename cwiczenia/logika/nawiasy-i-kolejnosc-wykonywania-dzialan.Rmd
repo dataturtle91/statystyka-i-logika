@@ -1,0 +1,337 @@
+---
+title: "L03. Nawiasy i kolejność wykonywania działań"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/nawiasy-i-kolejnosc-wykonywania-dzialan.md)
+
+**Cel.** Porównaj dwie wersje zasad przewozu roweru. Następnie sprawdź, jak położenie nawiasów wpływa na listę punktualnych pociągów i na raport o realizacji celu.
+
+## Dane
+
+Każdy wiersz reprezentuje jedno wartościowanie. `w` oznacza weekend, `g` rozpoczęcie podróży od 18.00 włącznie do końca dnia, `b` bilet miesięczny. Wszystkie bilety są ważne. `TRUE` to prawda, `FALSE` to fałsz. Kolejność odpowiada tabeli w lekcji.
+
+```{r l03-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+bilety <- expand.grid(b = c(FALSE, TRUE), g = c(FALSE, TRUE),
+                       w = c(FALSE, TRUE), KEEP.OUT.ATTRS = FALSE)
+bilety <- data.frame(id = 1:8, w = bilety$w, g = bilety$g, b = bilety$b)
+DBI::dbWriteTable(con, "bilety", bilety, overwrite = TRUE)
+knitr::kable(bilety)
+```
+
+## Zanim napiszesz kod
+
+1. Jak grupujesz $w \lor g \land b$ przy umowie z lekcji?
+2. Czy osiem wartościowań mówi, jak często ktoś ma bilet miesięczny?
+3. **Na papierze.** Oblicz $A=w \lor (g \land b)$ i $B=(w \lor g) \land b$ dla weekendu bez biletu miesięcznego, raz o 10.00, raz o 18.00.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Kluczem w zadaniach 1–4 jest `id`. W R stosuj wektorowe `!`, `&`, `|`. W DuckDB ich odpowiednikami są `NOT`, `AND`, `OR`.
+
+### 1. Odtworzenie przykładu — Czy nawias ma znaczenie?
+
+Dla wszystkich ośmiu wierszy zwróć `id`, `bez_nawiasow` (zapis z pytania 1 bez dopisywania nawiasów), `wariant_a`, `wariant_b`. Ustal, którą interpretację odtwarza domyślne grupowanie. Wyjaśnij decyzję dla soboty o 10.00 bez biletu miesięcznego.
+
+### 2. Zmiana założenia — Kto straci zwolnienie z dopłaty?
+
+Przewoźnik przechodzi z A na B. Przewidź, czy ktoś zyska zwolnienie i ile wartościowań zmieni decyzję. Wypisz wyłącznie różnice w kolumnach `id`, `w`, `g`, `b`, `przed`, `po`. Zapisz krótki warunek opisujący te przypadki.
+
+### Drugi zbiór danych do zadań 3–5
+
+Każdy wiersz to inny kurs. Typ `R` oznacza pociąg regionalny, `M` miejski, `D` dalekobieżny. Kolumna `minuty` to opóźnienie na końcu trasy w pełnych minutach. Zero oznacza przyjazd o czasie, `NA` w R i `NULL` w SQL oznaczają brak pomiaru. Typ znamy zawsze.
+
+```{r l03-dane-drugie}
+pociagi <- data.frame(
+  id = 1:9,
+  typ = c("R", "R", "M", "M", "R", "D", "M", "R", "M"),
+  minuty = c(0, 7, 5, 6, NA_real_, 2, NA_real_, 4, 0)
+)
+DBI::dbWriteTable(con, "pociagi", pociagi, overwrite = TRUE)
+knitr::kable(pociagi)
+```
+
+### 3. Samodzielne rozwiązanie — Które kursy zaliczyć?
+
+Raport obejmuje tylko pociągi regionalne i miejskie. Do licznika wchodzą te z potwierdzonym opóźnieniem najwyżej 5 minut. Zwróć dla wszystkich kursów `id`, `w_zakresie` oraz `zaliczony`. Obie flagi mają być prawdziwe lub fałszywe. Podaj sens `FALSE` w ostatniej kolumnie dla kursów 5 i 6.
+
+### 4. Analiza błędu — Dlaczego zniknęło ograniczenie czasu?
+
+Autor raportu zapisał `typ = 'R' OR typ = 'M' AND minuty IS NOT NULL AND minuty <= 5`. Twierdzi, że sprawdził oba typy tak samo. Pokaż wszystkie kontrprzykłady w kolumnach `id`, `minuty`, `filtr`, `poprawnie`. Wyjaśnij przyczynę i zapisz poprawioną regułę.
+
+### 5. Studium przypadku — Czy opublikować komunikat o sukcesie?
+
+Cel to przynajmniej 65% punktualnych wśród wszystkich kursów objętych raportem. W jednym wierszu zwróć `objete`, `zmierzone`, `zaliczone`, `wsrod_zmierzonych_pct`, `min_pct`, `max_pct`. Dwie ostatnie kolumny mają opisywać skrajne możliwe odsetki w całej grupie. Zaproponuj treść komunikatu, uzasadnij decyzję i wskaż potrzebne informacje. Co zmieniłoby użycie filtra z zadania 4 w liczniku?
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r l03-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do negacji z L02. W dzień roboczy po 18.00 porównaj $(\neg w)\lor g$ z $\neg(w\lor g)$. Który zapis wyklucza zarówno weekend, jak i wieczór?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Zobacz [pierwszeństwo operatorów w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Syntax.html), [operatory logiczne R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html) i [tabele operatorów DuckDB](https://duckdb.org/docs/stable/sql/expressions/logical_operators).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Odczytujemy $w\lor(g\land b)$, bo koniunkcja wiąże mocniej.
+2. Nie. Każde wartościowanie pokazano raz bez danych o jego częstości wśród przejazdów.
+3. Dla obu godzin weekend wystarcza do spełnienia A, więc A daje 1. W B brak biletu miesięcznego przesądza o wyniku 0, także dokładnie o 18.00.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r l03-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Czy nawias ma znaczenie?
+
+Porównujemy zapis domyślny z dwiema jawnymi wersjami. Pierwszeństwo określa grupowanie wyrażenia. Nie trzeba zakładać, w jakiej kolejności silnik bazy odczyta poszczególne kolumny.
+
+#### Rozwiązanie w SQL
+
+```{sql l03-sql-1, connection=con, output.var="sql1"}
+SELECT id, w OR g AND b AS bez_nawiasow,
+       w OR (g AND b) AS wariant_a,
+       (w OR g) AND b AS wariant_b
+FROM bilety ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l03-r-1}
+x <- bilety[order(bilety$id), ]
+r1 <- with(x, data.frame(id, bez_nawiasow = w | g & b,
+                         wariant_a = w | (g & b), wariant_b = (w | g) & b))
+```
+
+#### Kontrola wyniku
+
+```{r l03-test-1}
+wzorzec1 <- data.frame(
+  id = 1:8,
+  bez_nawiasow = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE),
+  wariant_a = c(FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, TRUE, TRUE),
+  wariant_b = c(FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, FALSE, TRUE)
+)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** W obu językach zapis domyślny odtwarza A. W wierszu 5 sobota wystarcza w A, a w B do zwolnienia z dopłaty brakuje biletu miesięcznego. Tabela wyczerpuje kombinacje, ale nie rozstrzyga intencji przewoźnika.
+
+### 2. Kto straci zwolnienie z dopłaty?
+
+W SQL porównujemy obie decyzje. W R korzystamy z własnej tabeli z zadania 1, zachowując pozycje z różnymi wartościami logicznymi.
+
+#### Rozwiązanie w SQL
+
+```{sql l03-sql-2, connection=con, output.var="sql2"}
+WITH oceny AS (
+  SELECT id, w, g, b, w OR (g AND b) AS przed, (w OR g) AND b AS po
+  FROM bilety
+)
+SELECT id, w, g, b, przed, po FROM oceny WHERE przed <> po ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l03-r-2}
+oceny <- data.frame(x, przed = r1$wariant_a, po = r1$wariant_b)
+r2 <- subset(oceny, przed != po)
+r2 <- r2[order(r2$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l03-test-2}
+wzorzec2 <- data.frame(id = c(5L, 7L), w = TRUE, g = c(FALSE, TRUE),
+                       b = FALSE, przed = TRUE, po = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Zmiana odbiera zwolnienie dokładnie w sytuacjach $w\land\neg b$ (5 i 7). Nikt go nie zyskuje. Z dwóch kombinacji nie wynika liczba dotkniętych zmianą pasażerów.
+
+### 3. Które kursy zaliczyć?
+
+Typy łączymy alternatywą. Nawias sprawia, że wymóg znanego pomiaru i granica 5 minut dotyczą obu typów. Porównanie braku z liczbą daje w SQL `UNKNOWN`, w R `NA`. Koniunkcja z jawnym fałszem testu obecności pomiaru daje w obu językach fałsz.
+
+#### Rozwiązanie w SQL
+
+```{sql l03-sql-3, connection=con, output.var="sql3"}
+SELECT id, (typ = 'R' OR typ = 'M') AS w_zakresie,
+       (typ = 'R' OR typ = 'M') AND minuty IS NOT NULL
+         AND minuty <= 5 AS zaliczony
+FROM pociagi ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l03-r-3}
+p <- pociagi[order(pociagi$id), ]
+zakres <- p$typ %in% c("M", "R")
+pomiar <- !is.na(p$minuty)
+r3 <- data.frame(id = p$id, w_zakresie = zakres,
+                 zaliczony = zakres & pomiar & (p$minuty <= 5))
+```
+
+#### Kontrola wyniku
+
+```{r l03-test-3}
+wzorzec3 <- data.frame(
+  id = 1:9,
+  w_zakresie = c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, TRUE, TRUE, TRUE),
+  zaliczony = c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE)
+)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Zaliczamy kursy 1, 3, 8 i 9. Kurs 3 leży dokładnie na granicy. Kurs 5 nie ma pomiaru, a kurs 6 leży poza zakresem. Żaden z tych dwóch powodów wykluczenia nie dowodzi spóźnienia.
+
+### 4. Dlaczego zniknęło ograniczenie czasu?
+
+Zachowujemy dokładnie błędne grupowanie, po czym porównujemy wynik z regułą zadania 3. W obu wersjach sprawdzenie obecności pomiaru pozwala uzyskać rozstrzygnięte flagi. Samo `minuty <= 5` przy braku nie byłoby ani prawdą, ani fałszem.
+
+#### Rozwiązanie w SQL
+
+```{sql l03-sql-4, connection=con, output.var="sql4"}
+WITH decyzje AS (
+  SELECT id, minuty,
+         typ = 'R' OR typ = 'M' AND minuty IS NOT NULL
+           AND minuty <= 5 AS filtr,
+         (typ = 'R' OR typ = 'M') AND minuty IS NOT NULL
+           AND minuty <= 5 AS poprawnie
+  FROM pociagi
+)
+SELECT id, minuty, filtr, poprawnie FROM decyzje
+WHERE filtr <> poprawnie ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l03-r-4}
+filtr <- with(p, typ == "R" | typ == "M" & !is.na(minuty) & minuty <= 5)
+decyzje <- data.frame(id = p$id, minuty = p$minuty,
+                      filtr = filtr, poprawnie = r3$zaliczony)
+r4 <- subset(decyzje, filtr != poprawnie)
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l03-test-4}
+wzorzec4 <- data.frame(id = c(2L, 5L), minuty = c(7, NA_real_),
+                       filtr = TRUE, poprawnie = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Kurs 2 ma 7 minut opóźnienia, a kurs 5 nie ma pomiaru. Filtr przepuszcza każdy regionalny, bo `AND` wiąże mocniej niż `OR`. Poprawka to `(typ = 'R' OR typ = 'M') AND minuty IS NOT NULL AND minuty <= 5`. Obejmuje oba typy, ale nie odtwarza brakujących pomiarów.
+
+### 5. Czy opublikować komunikat o sukcesie?
+
+Po zawężeniu grupy zliczamy wszystkie kursy, pomiary i potwierdzone sukcesy. `WHERE` oraz `FILTER` w SQL przepuszczają tylko prawdę. W R sumujemy rozstrzygnięte flagi z zadania 3. Do górnej granicy dodajemy wszystkie braki z tej grupy.
+
+#### Rozwiązanie w SQL
+
+```{sql l03-sql-5, connection=con, output.var="sql5"}
+WITH bilans AS (
+  SELECT COUNT(*) AS n, COUNT(minuty) AS k,
+         COUNT(*) FILTER (WHERE minuty <= 5) AS tak
+  FROM pociagi WHERE (typ = 'R' OR typ = 'M')
+)
+SELECT CAST(n AS INTEGER) AS objete, CAST(k AS INTEGER) AS zmierzone,
+       CAST(tak AS INTEGER) AS zaliczone,
+       100.0 * tak / k AS wsrod_zmierzonych_pct,
+       100.0 * tak / n AS min_pct, 100.0 * (tak + n - k) / n AS max_pct
+FROM bilans
+```
+
+#### Rozwiązanie w R
+
+```{r l03-r-5}
+n <- sum(zakres)
+k <- sum(zakres & pomiar)
+tak <- sum(r3$zaliczony)
+r5 <- data.frame(objete = n, zmierzone = k, zaliczone = tak,
+                 wsrod_zmierzonych_pct = 100 * tak / k, min_pct = 100 * tak / n,
+                 max_pct = 100 * (tak + n - k) / n)
+```
+
+#### Kontrola wyniku
+
+```{r l03-test-5}
+wzorzec5 <- data.frame(objete = 8L, zmierzone = 6L, zaliczone = 4L,
+                       wsrod_zmierzonych_pct = 100 * 4 / 6, min_pct = 50, max_pct = 75)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Wśród zmierzonych mamy około 66,67%. W całej grupie możliwe jest 4, 5 lub 6 punktualnych kursów na 8. Błędny filtr dopisałby kursy 2 i 5, dając pozorne 75%. Nawet gdyby rzeczywisty wynik wyniósł 75%, lista byłaby błędna. Musiałaby zawierać kurs 7 zamiast spóźnionego kursu 2.
+
+**Przykładowy komunikat.** „Potwierdziliśmy punktualność czterech z ośmiu kursów. Dla dwóch brakuje pomiarów. Wynik wynosi od 50% do 75%. Realizacja celu pozostaje otwarta”.
+
+**Rekomendacja.** Sprawdziłbym dzienniki przyjazdów kursów 5 i 7. Oba musiałyby być punktualne, bo 5/8 to tylko 62,5%. Można poczekać z całym komunikatem, jeśli zapisy będą dostępne jeszcze przed terminem publikacji.
+
+### Powtórka i samoocena
+
+Dla $w=0$ i $g=1$ pierwszy zapis daje $1\lor1=1$, drugi $\neg(0\lor1)=0$. Drugi wyklucza obie okoliczności, ponieważ negacja obejmuje całą alternatywę.
+
+**Kryteria samooceny.** Czy potrafisz wskazać wszystkie różniące się kombinacje i odróżnić ich liczbę od liczby przejazdów? Czy poprawka wyklucza oba błędnie włączone kursy? Czy komunikat odnosi próg do właściwego mianownika i określa, kiedy cel będzie osiągnięty?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r l03-samoocena}
+bledny <- r4
+bledny$minuty[2] <- 0
+stopifnot(isTRUE(sprawdz(sql4, wzorzec4)), !isTRUE(sprawdz(bledny, wzorzec4)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r l03-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

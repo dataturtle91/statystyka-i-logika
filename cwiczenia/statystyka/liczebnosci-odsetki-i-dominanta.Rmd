@@ -1,0 +1,359 @@
+---
+title: "S04. Liczebności, odsetki i dominanta"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/liczebnosci-odsetki-i-dominanta.md)
+
+**Cel.** Porównaj popularność linii w tygodniu i w weekend. Następnie ustal, jak remis oraz brak informacji o sposobie zwrotu książki wpływają na decyzję biblioteki.
+
+## Dane
+
+W dzienniku `id` wskazuje jeden przejazd pasażera. `weekend` oznacza sobotę lub niedzielę, `linia` jest etykietą. Nie ma braków ani kopii. Wielokrotne przejazdy tą samą linią liczą się osobno.
+
+```{r s04-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przejazdy <- data.frame(
+  id = 1:10,
+  linia = c("A", "A", "B", "C", "A", "C", "B", "A", "B", "C"),
+  weekend = rep(c(FALSE, TRUE), c(6, 4))
+)
+DBI::dbWriteTable(con, "przejazdy", przejazdy, overwrite = TRUE)
+knitr::kable(przejazdy)
+```
+
+## Zanim napiszesz kod
+
+1. Czy dominanta musi mieć ponad 50% wskazań?
+2. Kiedy suma odsetków kategorii przed zaokrągleniem wynosi 100%?
+3. **Na papierze.** Policz przejazdy A, B i C w tygodniu i w weekend. Podaj oba udziały A i wskaż liderów.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Zwracaj procenty w skali 0–100 bez zaokrąglania. `dominanta` to kolumna logiczna. W zadaniach 1–3 pokaż także kategorie, które nie prowadzą.
+
+### 1. Odtworzenie przykładu — Która linia prowadzi?
+
+Dla całego tygodnia zwróć `linia`, `liczba`, `procent`, `dominanta`, po jednej pozycji na linię w kolejności alfabetycznej. Wyjaśnij wynik dla A własnymi słowami.
+
+### 2. Zmiana założenia — Czy zmiana grupy zmieni lidera?
+
+Przewidź, jak zmieni się udział A po ograniczeniu analizy do weekendu. Zwróć tabelę jak w zadaniu 1 dla samego weekendu i oblicz dla każdej linii `zmiana_pp`, czyli wynik weekendowy minus tygodniowy w punktach procentowych. Uporządkuj po `linia`.
+
+### Drugi zbiór danych do zadań 3–5
+
+W bibliotece `id` oznacza jeden zwrot książki. `kanal` określa sposób zwrotu. Dopuszczalne są tylko `lada`, `skrytka` i `wrzutnia`. `NA` w R przechodzi w `NULL` w SQL. Zwrot miał miejsce, ale nie wiadomo, w jaki sposób. Ten sam czytelnik mógł oddać kilka książek.
+
+```{r s04-dane-drugie}
+zwroty <- data.frame(
+  id = 1:9,
+  kanal = c("lada", "skrytka", "wrzutnia", "lada", NA_character_,
+            "skrytka", "lada", "wrzutnia", "skrytka")
+)
+DBI::dbWriteTable(con, "zwroty", zwroty, overwrite = TRUE)
+knitr::kable(zwroty)
+```
+
+### 3. Samodzielne rozwiązanie — Jak oddawano książki?
+
+Dla zwrotów o znanym sposobie oddania przygotuj tabelę `kanal`, `liczba`, `procent`, `dominanta` według `kanal`. Wymień wszystkie dominanty. Podaj mianownik i liczbę pominiętych zwrotów.
+
+### 4. Analiza błędu — Czy pierwszy wiersz wskazuje jedyną dominantę?
+
+Analityk uporządkował znane kanały malejąco według liczebności, potem alfabetycznie. Zostawił pierwszy wiersz i napisał „Lada była jedyną dominantą i odpowiadała za 37,5% wszystkich zwrotów”. Znajdź kontrprzykład dla obu części raportu i popraw go. Dla każdej dominanty z zadania 3 zwróć `kanal`, `wsrod_znanych_pct`, `potwierdzone_wszystkie_pct` (potwierdzone zwroty tym kanałem na wszystkie zwroty), według `kanal`.
+
+### 5. Studium przypadku — Który kanał usprawnić?
+
+Biblioteka może usprawnić jeden kanał. Sprawdź każdy możliwy sposób uzupełnienia zwrotu 5. Zwróć tylko zwycięzców, również w remisach, w kolumnach `wariant` (kanał zwrotu 5), `kanal` (lider), `liczba`, `procent`. Kluczem jest para `wariant`, `kanal`. Czy wybór jednego kanału jest uzasadniony? Zaproponuj decyzję, wskaż jej ograniczenia i dane, które mogłyby ją zmienić.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s04-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie połącz S03 z regułą „i” z L02. Z pięciu różnych kursów trzy mają opóźnienie do 5 minut włącznie, jeden przekracza próg, a jeden nie ma pomiaru. Jaki procent zmierzonych kursów jest punktualny? Dla jakiego procentu wszystkich kursów mamy pomiar i potwierdzoną punktualność?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Zobacz [zliczanie w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/table.html), [agregaty](https://duckdb.org/docs/stable/sql/functions/aggregates) i [funkcje okienkowe DuckDB](https://duckdb.org/docs/stable/sql/functions/window_functions).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Nie. Wystarcza najwyższa liczebność, także przy remisie.
+2. Przy dodatnim, wspólnym mianowniku, gdy każda obserwacja z tej grupy należy do dokładnie jednej z raportowanych kategorii.
+3. Dla A, B i C mamy w tygodniu 4, 3, 3 przejazdy, w weekend 1, 2, 1. A ma odpowiednio 40% i 25%. W tygodniu prowadzi A, w weekend B.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s04-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Która linia prowadzi?
+
+Po zliczeniu przejazdów każdą linią porównujemy każdą liczebność z największą. `OVER ()` pozwala użyć sumy lub maksimum wszystkich grup bez utraty ich wierszy. W R funkcja `table()` zlicza wystąpienia etykiet. Definiujemy funkcję `rozklad()`, żeby w kolejnym zadaniu użyć tej samej metody dla części przejazdów.
+
+#### Rozwiązanie w SQL
+
+```{sql s04-sql-1, connection=con, output.var="sql1"}
+WITH grupy AS (
+  SELECT linia, CAST(COUNT(*) AS INTEGER) AS liczba
+  FROM przejazdy GROUP BY linia
+)
+SELECT linia, liczba, 100.0 * liczba / SUM(liczba) OVER () AS procent,
+       liczba = MAX(liczba) OVER () AS dominanta
+FROM grupy ORDER BY linia
+```
+
+#### Rozwiązanie w R
+
+```{r s04-r-1}
+rozklad <- function(x) {
+  tab <- table(x)
+  n <- as.integer(tab)
+  wynik <- data.frame(linia = names(tab), liczba = n,
+                      procent = 100 * n / sum(n), dominanta = n == max(n))
+  wynik[order(wynik$linia), ]
+}
+r1 <- rozklad(przejazdy$linia)
+```
+
+#### Kontrola wyniku
+
+```{r s04-test-1}
+wzorzec1 <- data.frame(linia = c("A", "B", "C"), liczba = c(4L, 3L, 3L),
+                       procent = c(40, 30, 30), dominanta = c(TRUE, FALSE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** A prowadzi z 4 przejazdami na 10. Pozostałe linie łącznie odpowiadają za 60% przejazdów. Z dziennika nie da się ustalić, ile różnych osób wybrało A.
+
+### 2. Czy zmiana grupy zmieni lidera?
+
+W SQL dla każdej linii liczymy oba zbiory przejazdów i używamy osobnych sum. W R zawężamy wektor etykiet i dopasowujemy tygodniowe wyniki po nazwie linii. Każda linia w tych danych występuje także w weekend.
+
+#### Rozwiązanie w SQL
+
+```{sql s04-sql-2, connection=con, output.var="sql2"}
+WITH grupy AS (
+  SELECT linia, COUNT(*) AS tydzien,
+         CAST(COUNT(*) FILTER (WHERE weekend) AS INTEGER) AS liczba
+  FROM przejazdy GROUP BY linia
+), udzialy AS (
+  SELECT linia, liczba, 100.0 * liczba / SUM(liczba) OVER () AS procent,
+         100.0 * tydzien / SUM(tydzien) OVER () AS calosc
+  FROM grupy
+)
+SELECT linia, liczba, procent, liczba = MAX(liczba) OVER () AS dominanta,
+       procent - calosc AS zmiana_pp
+FROM udzialy ORDER BY linia
+```
+
+#### Rozwiązanie w R
+
+```{r s04-r-2}
+r2 <- rozklad(przejazdy$linia[przejazdy$weekend])
+r2$zmiana_pp <- r2$procent - r1$procent[match(r2$linia, r1$linia)]
+```
+
+#### Kontrola wyniku
+
+```{r s04-test-2}
+wzorzec2 <- data.frame(linia = c("A", "B", "C"), liczba = c(1L, 2L, 1L),
+                       procent = c(25, 50, 25), dominanta = c(FALSE, TRUE, FALSE),
+                       zmiana_pp = c(-15, 20, -5))
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** A spada z 40% do 25%, czyli o 15 punktów procentowych. B prowadzi z połową przejazdów weekendowych. Zmiana grupy odniesienia nie jest pomiarem wzrostu ruchu w czasie.
+
+### 3. Jak oddawano książki?
+
+Wyłączamy braki przed wyznaczeniem mianownika. W R zliczamy osobno każdy zaobserwowany sposób zwrotu. Porównanie z maksimum zachowuje wszystkie remisy.
+
+#### Rozwiązanie w SQL
+
+```{sql s04-sql-3, connection=con, output.var="sql3"}
+WITH grupy AS (
+  SELECT kanal, CAST(COUNT(*) AS INTEGER) AS liczba
+  FROM zwroty WHERE kanal IS NOT NULL GROUP BY kanal
+)
+SELECT kanal, liczba, 100.0 * liczba / SUM(liczba) OVER () AS procent,
+       liczba = MAX(liczba) OVER () AS dominanta
+FROM grupy ORDER BY kanal
+```
+
+#### Rozwiązanie w R
+
+```{r s04-r-3}
+znane <- zwroty$kanal[!is.na(zwroty$kanal)]
+kanaly <- sort(unique(znane))
+ile <- vapply(kanaly, function(k) sum(znane == k), integer(1), USE.NAMES = FALSE)
+r3 <- data.frame(kanal = kanaly, liczba = ile, procent = 100 * ile / length(znane),
+                 dominanta = ile == max(ile))
+```
+
+#### Kontrola wyniku
+
+```{r s04-test-3}
+wzorzec3 <- data.frame(kanal = c("lada", "skrytka", "wrzutnia"),
+                       liczba = c(3L, 3L, 2L), procent = c(37.5, 37.5, 25),
+                       dominanta = c(TRUE, TRUE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Lada i skrytka mają po 3 z 8 znanych zwrotów, czyli po 37,5%. Pomijamy jeden zwrot. Nie wiadomo, czy po jego uzupełnieniu te dwie kategorie nadal będą prowadziły wspólnie.
+
+### 4. Czy pierwszy wiersz wskazuje jedyną dominantę?
+
+Używamy dwóch mianowników. `COUNT(kanal)` pomija brak, a `COUNT(*)` obejmuje wszystkie zwroty. Warunek równości z maksimum nie zależy od kolejności etykiet.
+
+#### Rozwiązanie w SQL
+
+```{sql s04-sql-4, connection=con, output.var="sql4"}
+WITH grupy AS (
+  SELECT kanal, COUNT(*) AS n FROM zwroty
+  WHERE kanal IS NOT NULL GROUP BY kanal
+)
+SELECT kanal,
+       100.0 * n / (SELECT COUNT(kanal) FROM zwroty) AS wsrod_znanych_pct,
+       100.0 * n / (SELECT COUNT(*) FROM zwroty) AS potwierdzone_wszystkie_pct
+FROM grupy WHERE n = (SELECT MAX(n) FROM grupy)
+ORDER BY kanal
+```
+
+#### Rozwiązanie w R
+
+```{r s04-r-4}
+liderzy <- r3[r3$dominanta, ]
+r4 <- data.frame(kanal = liderzy$kanal,
+                 wsrod_znanych_pct = 100 * liderzy$liczba / length(znane),
+                 potwierdzone_wszystkie_pct = 100 * liderzy$liczba / nrow(zwroty))
+```
+
+#### Kontrola wyniku
+
+```{r s04-test-4}
+wzorzec4 <- data.frame(kanal = c("lada", "skrytka"),
+                       wsrod_znanych_pct = c(37.5, 37.5),
+                       potwierdzone_wszystkie_pct = rep(100 / 3, 2))
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Skrytka ma tyle samo zwrotów co lada. Alfabet rozstrzygnął kolejność wyświetlania. Zwrot 5 nie ma podanego kanału, więc raport pomylił 8 z 9. Obie dominanty mają po 37,5% znanych zwrotów i po około 33,33% potwierdzonych zwrotów w całym zbiorze. Faktycznych udziałów w całym zbiorze jeszcze nie znamy.
+
+### 5. Który kanał usprawnić?
+
+Każdy z trzech wariantów obejmuje te same dziewięć zwrotów. W SQL `CROSS JOIN` tworzy warianty, `COALESCE` wypełnia brak, a `PARTITION BY` oddziela obliczenia dla poszczególnych wariantów. W R dla każdego wariantu tworzymy osobną kopię wektora.
+
+#### Rozwiązanie w SQL
+
+```{sql s04-sql-5, connection=con, output.var="sql5"}
+WITH opcje AS (
+  SELECT DISTINCT kanal AS wariant FROM zwroty WHERE kanal IS NOT NULL
+), grupy AS (
+  SELECT wariant, COALESCE(kanal, wariant) AS sposob,
+         CAST(COUNT(*) AS INTEGER) AS liczba
+  FROM zwroty CROSS JOIN opcje GROUP BY wariant, COALESCE(kanal, wariant)
+), wyniki AS (
+  SELECT wariant, sposob AS kanal, liczba,
+         100.0 * liczba / SUM(liczba) OVER (PARTITION BY wariant) AS procent,
+         MAX(liczba) OVER (PARTITION BY wariant) AS szczyt
+  FROM grupy
+)
+SELECT wariant, kanal, liczba, procent FROM wyniki
+WHERE liczba = szczyt ORDER BY wariant, kanal
+```
+
+#### Rozwiązanie w R
+
+```{r s04-r-5}
+warianty <- lapply(kanaly, function(k) {
+  x <- zwroty$kanal
+  x[is.na(x)] <- k
+  tab <- table(x)
+  lider <- tab == max(tab)
+  n <- as.integer(tab[lider])
+  data.frame(wariant = k, kanal = names(tab)[lider],
+             liczba = n, procent = 100 * n / length(x))
+})
+r5 <- do.call(rbind, warianty)
+r5 <- r5[order(r5$wariant, r5$kanal), ]
+```
+
+#### Kontrola wyniku
+
+```{r s04-test-5}
+wzorzec5 <- data.frame(
+  wariant = c("lada", "skrytka", rep("wrzutnia", 3)),
+  kanal = c("lada", "skrytka", "lada", "skrytka", "wrzutnia"),
+  liczba = c(4L, 4L, 3L, 3L, 3L), procent = 100 * c(4, 4, 3, 3, 3) / 9
+)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Jeśli zwrot 5 obsłużyła lada lub skrytka, ten kanał prowadzi z 4 zwrotami na 9. Jeśli była to wrzutnia, wszystkie trzy mają po 3 zwroty. Żaden kanał nie wygrywa samodzielnie we wszystkich wariantach.
+
+**Przykładowa rekomendacja.** Przed wydatkiem sprawdziłbym zapis zwrotu 5 i przez tydzień mierzył czas oczekiwania przy każdym kanale. Jeśli celem jest skrócenie kolejek, nawet rzadziej używana wrzutnia może wymagać pilniejszej naprawy. Przy konieczności natychmiastowego wyboru można zacząć od tańszego z dwóch obecnych liderów, o ile znamy koszty. Nie mamy podstaw do przypisywania wariantom równych szans.
+
+### Powtórka i samoocena
+
+Wśród zmierzonych mamy 3/4, czyli 75%. Wśród wszystkich potwierdzono 3/5, czyli 60%. Piąty kurs może być punktualny, więc rzeczywisty udział w całej grupie może też wynosić 80%.
+
+**Kryteria samooceny.** Czy każdemu procentowi przypisujesz licznik i mianownik? Czy zachowujesz wszystkie remisy, także potrójny? Czy rekomendacja podaje cel usprawnienia, brakującą informację i sytuację, w której zmienisz decyzję?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s04-samoocena}
+bledny <- r5[-5, ]
+stopifnot(isTRUE(sprawdz(sql5, wzorzec5)), !isTRUE(sprawdz(bledny, wzorzec5)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s04-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

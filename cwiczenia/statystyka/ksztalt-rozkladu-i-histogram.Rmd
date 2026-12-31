@@ -1,0 +1,354 @@
+---
+title: "S08. Kształt rozkładu i histogram"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/ksztalt-rozkladu-i-histogram.md)
+
+**Cel.** Zbuduj histogram z zachowaniem pustych przedziałów. Sprawdź wpływ szerokości słupków, a potem wykorzystaj rozkład czasu oczekiwania do zaplanowania dyżuru.
+
+## Dane
+
+Wiersz to czas jednego przejazdu w minutach. Każde `id` wskazuje inny kurs. Wszystkie czasy leżą w przedziale od 0 do poniżej 30 minut.
+
+```{r s08-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przejazdy <- data.frame(
+  id = 1:12, minuty = c(2, 4, 5, 6, 7, 9, 20, 21, 22, 24, 26, 28)
+)
+DBI::dbWriteTable(con, "przejazdy", przejazdy, overwrite = TRUE)
+knitr::kable(przejazdy)
+```
+
+## Zanim napiszesz kod
+
+1. W którym przedziale znajdzie się czas dokładnie 5 minut przy podziale $[0,5)$, $[5,10)$?
+2. Czy słupek o wysokości zero oznacza brak pomiaru?
+3. **Na papierze.** Narysuj sześć sąsiednich przedziałów po 5 minut od 0 do 30. Policz czasy w każdym i zaznacz przerwę między skupieniami.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Używaj przedziałów lewostronnie domkniętych, z wyłączeniem prawego końca. W zadaniach 1–3 pokaż także puste przedziały. Kluczem jest dolna granica `dol`. W R narysuj wykresy do zadań 1 i 2 na podstawie tych samych czasów, których używasz w SQL.
+
+### 1. Odtworzenie przykładu — Gdzie widać przerwę?
+
+Dla przejazdów odtwórz tabelę z lekcji. Podaj `dol`, `gora`, `liczba` dla szerokości 5 minut od 0 do 30. Na wykresie opisz osie i zaznacz granice. Ile przejazdów obejmują dwa najwyższe słupki?
+
+### 2. Zmiana założenia — Czy zniknęły dwa skupienia?
+
+Przewidź, jak będzie wyglądał histogram o szerokości 15 minut. Podaj te same trzy kolumny dla dwóch przedziałów od 0 do 30. Narysuj wykres i porównaj z pierwszym. Czy rozkład czasów jest równomierny?
+
+### Drugi zbiór danych do zadań 3–5
+
+W punkcie informacji `id` oznacza jedną wizytę, `pora` przyjmuje wartości `rano` i `wieczor`. Czas oczekiwania w minutach może być zerowy. Różne wizyty mogą trwać tyle samo. Dla wizyty 6 pomiaru brakuje (`NA` w R, `NULL` w SQL). Znane czasy mieszczą się między 0 włącznie i 25 wyłącznie.
+
+```{r s08-dane-drugie}
+wizyty <- data.frame(
+  id = 1:12, pora = rep(c("rano", "wieczor"), each = 6),
+  minuty = c(0, 4, 5, 5, 9, NA_real_, 10, 10, 14, 15, 19, 20)
+)
+DBI::dbWriteTable(con, "wizyty", wizyty, overwrite = TRUE)
+knitr::kable(wizyty)
+```
+
+### 3. Samodzielne rozwiązanie — Jak rozkłada się czas w kolejce?
+
+Dla znanych czasów wizyt przygotuj przedziały po 5 minut od 0 do 25. Zwróć `dol`, `gora`, `liczba`, `procent` wśród zmierzonych. Podaj liczbę braków i wszystkie przedziały z największą liczebnością.
+
+### 4. Analiza błędu — Skąd w raporcie więcej wizyt niż pomiarów?
+
+Autor połączył dane z przedziałami przy użyciu `BETWEEN dol AND gora`. Uważa, że każda wizyta ma jedno przypisanie. Pokaż wyłącznie wielokrotne przypisania w kolumnach `id`, `minuty`, `przypisania`, według `id`. Wskaż kontrprzykład, policz nadmiar i popraw warunek.
+
+### 5. Studium przypadku — Kiedy dodać dyżur?
+
+Można dodać jeden dyżur rano lub wieczorem. Priorytetem są wizyty z oczekiwaniem co najmniej 10 minut. Według `pora` zwróć `wizyty`, `braki`, `dlugie` (potwierdzone) i granice możliwego odsetka takich wizyt `min_pct`, `max_pct`. Odnieś decyzję do histogramu z zadania 3. Wskaż ograniczenia oraz potrzebne informacje.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s08-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do S04. Dwa przedziały o szerokościach 5 i 10 minut zawierają po 4 z 8 czasów. Jakie są udziały, a jakie wysokości słupków gęstości? Który słupek zajmuje większe pole?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Domyślne domykanie przedziałów w R opisuje [dokumentacja histogramu](https://stat.ethz.ch/R-manual/R-devel/library/graphics/html/hist.html). Zobacz też [funkcje agregujące DuckDB](https://duckdb.org/docs/stable/sql/functions/aggregates).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Czas 5 minut trafia do drugiego przedziału.
+2. Zero to brak znanych obserwacji w tym przedziale. Nieznanego czasu nie przypisujemy do żadnego słupka.
+3. Liczebności od lewej wynoszą 2, 4, 0, 0, 4, 2. Przerwa obejmuje dwa przedziały od 10 do poniżej 20 minut.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s08-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Gdzie widać przerwę?
+
+W SQL zaczynamy od wszystkich przedziałów. `LEFT JOIN` zachowuje puste, a `COUNT(p.id)` liczy tylko dopasowania. W R `hist()` z `right = FALSE` domyka lewy koniec. `include.lowest = FALSE` pozostawia w tym układzie otwarty także ostatni prawy koniec. Zapisujemy liczebności, zanim narysujemy wykres.
+
+#### Rozwiązanie w SQL
+
+```{sql s08-sql-1, connection=con, output.var="sql1"}
+WITH przedzialy(dol) AS (VALUES (0), (5), (10), (15), (20), (25))
+SELECT dol, dol + 5 AS gora, CAST(COUNT(p.id) AS INTEGER) AS liczba
+FROM przedzialy b LEFT JOIN przejazdy p
+  ON p.minuty >= b.dol AND p.minuty < b.dol + 5
+GROUP BY dol ORDER BY dol
+```
+
+#### Rozwiązanie w R
+
+```{r s08-r-1}
+podzial <- function(x, granice) {
+  h <- hist(x, breaks = granice, right = FALSE, include.lowest = FALSE,
+            plot = FALSE)
+  data.frame(dol = head(granice, -1), gora = tail(granice, -1),
+             liczba = h$counts)
+}
+x <- przejazdy$minuty
+r1 <- podzial(x, seq(0, 30, 5))
+stopifnot(sum(r1$liczba) == length(x))
+```
+
+#### Kontrola wyniku
+
+```{r s08-test-1}
+wzorzec1 <- data.frame(dol = c(0, 5, 10, 15, 20, 25), gora = c(5, 10, 15, 20, 25, 30),
+                       liczba = c(2L, 4L, 0L, 0L, 4L, 2L))
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Dwa najwyższe słupki obejmują 8 z 12 przejazdów. Żaden czas nie wpada między 10 włącznie a 20 wyłącznie. Nie znamy przyczyny przerwy.
+
+```{r s08-wykres-1, fig.width=7, fig.height=3.7, fig.alt="Histogram przejazdów co 5 minut z pustym zakresem od 10 do 20 minut."}
+rysuj <- function(tab, tytul, kolor) {
+  brzegi <- c(tab$dol, tail(tab$gora, 1))
+  plot(range(brzegi), c(0, 7), type = "n", xaxs = "i", yaxs = "i",
+       axes = FALSE, xlab = "Czas przejazdu (min)", ylab = "Liczba przejazdów",
+       main = tytul)
+  axis(1, at = brzegi)
+  axis(2, at = 0:6, las = 1)
+  abline(h = 1:6, col = "grey90")
+  rect(tab$dol, 0, tab$gora, tab$liczba, col = kolor, border = "white")
+  text((tab$dol + tab$gora) / 2, tab$liczba + 0.36, tab$liczba)
+}
+rysuj(r1, "Przedziały co 5 minut", "#166568")
+```
+
+### 2. Czy zniknęły dwa skupienia?
+
+Zmieniamy wyłącznie granice. Oba wykresy używają liczebności i tej samej skali pionowej. Porównujemy widoczność przerwy. Pole słupka przy innej szerokości nie ma już tego samego przelicznika na liczbę kursów.
+
+#### Rozwiązanie w SQL
+
+```{sql s08-sql-2, connection=con, output.var="sql2"}
+WITH przedzialy(dol) AS (VALUES (0), (15))
+SELECT dol, dol + 15 AS gora, CAST(COUNT(p.id) AS INTEGER) AS liczba
+FROM przedzialy b LEFT JOIN przejazdy p
+  ON p.minuty >= b.dol AND p.minuty < b.dol + 15
+GROUP BY dol ORDER BY dol
+```
+
+#### Rozwiązanie w R
+
+```{r s08-r-2}
+r2 <- podzial(x, c(0, 15, 30))
+stopifnot(sum(r2$liczba) == sum(r1$liczba))
+```
+
+#### Kontrola wyniku
+
+```{r s08-test-2}
+wzorzec2 <- data.frame(dol = c(0, 15), gora = c(15, 30), liczba = c(6L, 6L))
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** W każdym szerokim przedziale jest sześć przejazdów. Wykres ukrywa pusty zakres. Nie ma podstaw do wnioskowania o równomiernym rozmieszczeniu czasów wewnątrz słupków.
+
+```{r s08-wykres-2, fig.width=7, fig.height=3.7, fig.alt="Dwa równe słupki po sześć przejazdów przy szerokości 15 minut."}
+rysuj(r2, "Przedziały co 15 minut", "#345A92")
+```
+
+### 3. Jak rozkłada się czas w kolejce?
+
+W SQL sumujemy liczebności przedziałów, bo każdy zmierzony czas należy do jednego z nich. W R oddzielamy braki i sprawdzamy, czy histogram objął wszystkie pomiary.
+
+#### Rozwiązanie w SQL
+
+```{sql s08-sql-3, connection=con, output.var="sql3"}
+WITH przedzialy(dol) AS (VALUES (0), (5), (10), (15), (20)),
+grupy AS (
+  SELECT dol, CAST(COUNT(w.id) AS INTEGER) AS liczba
+  FROM przedzialy b LEFT JOIN wizyty w
+    ON w.minuty >= b.dol AND w.minuty < b.dol + 5
+  GROUP BY dol
+)
+SELECT dol, dol + 5 AS gora, liczba,
+       100.0 * liczba / SUM(liczba) OVER () AS procent
+FROM grupy ORDER BY dol
+```
+
+#### Rozwiązanie w R
+
+```{r s08-r-3}
+znane <- wizyty$minuty[!is.na(wizyty$minuty)]
+r3 <- podzial(znane, seq(0, 25, 5))
+r3$procent <- 100 * r3$liczba / length(znane)
+stopifnot(sum(r3$liczba) == length(znane))
+```
+
+#### Kontrola wyniku
+
+```{r s08-test-3}
+wzorzec3 <- data.frame(dol = c(0, 5, 10, 15, 20), gora = c(5, 10, 15, 20, 25),
+                       liczba = c(2L, 3L, 3L, 2L, 1L), procent = 100 * c(2, 3, 3, 2, 1) / 11)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Jednego czasu brakuje. Wśród 11 pomiarów po trzy przypadają na przedziały od 5 do poniżej 10 oraz od 10 do poniżej 15 minut. Sąsiednie najwyższe słupki nie dowodzą istnienia dwóch oddzielnych grup.
+
+### 4. Skąd w raporcie więcej wizyt niż pomiarów?
+
+`BETWEEN` obejmuje oba końce. W R odtwarzamy ten sam błąd za pomocą dwóch nieostrych nierówności. Zliczamy dopasowania dla wizyty, a nie dla każdej różnej wartości czasu.
+
+#### Rozwiązanie w SQL
+
+```{sql s08-sql-4, connection=con, output.var="sql4"}
+WITH przedzialy(dol) AS (VALUES (0), (5), (10), (15), (20))
+SELECT id, minuty, CAST(COUNT(*) AS INTEGER) AS przypisania
+FROM wizyty JOIN przedzialy ON minuty BETWEEN dol AND dol + 5
+GROUP BY id, minuty HAVING COUNT(*) > 1 ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r s08-r-4}
+w <- subset(wizyty, !is.na(minuty), select = c(id, minuty))
+w$przypisania <- vapply(w$minuty, function(t) {
+  sum(r3$dol <= t & t <= r3$gora)
+}, integer(1))
+r4 <- subset(w, przypisania > 1)
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r s08-test-4}
+wzorzec4 <- data.frame(id = c(3L, 4L, 7L, 8L, 10L, 12L),
+                       minuty = c(5, 5, 10, 10, 15, 20), przypisania = rep(2L, 6))
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Wizyta 3 trwała 5 minut i wpadła do obu pierwszych przedziałów. Sześć wizyt policzono podwójnie, więc raport ma 17 przypisań dla 11 pomiarów. Warunek `minuty >= dol AND minuty < gora` usuwa nadmiar. Dwie wizyty trwające 5 minut pozostają osobnymi zdarzeniami.
+
+### 5. Kiedy dodać dyżur?
+
+Próg 10 minut pokrywa się z granicą przedziału. Sumę trzech ostatnich słupków można porównać z liczbą potwierdzonych długich wizyt w obu porach. Odsetki liczymy w obrębie pory dnia.
+
+#### Rozwiązanie w SQL
+
+```{sql s08-sql-5, connection=con, output.var="sql5"}
+WITH bilans AS (
+  SELECT pora, COUNT(*) AS n, COUNT(*) - COUNT(minuty) AS k,
+         COUNT(*) FILTER (WHERE minuty >= 10) AS dlugie
+  FROM wizyty GROUP BY pora
+)
+SELECT pora, CAST(n AS INTEGER) AS wizyty, CAST(k AS INTEGER) AS braki,
+       CAST(dlugie AS INTEGER) AS dlugie,
+       100.0 * dlugie / n AS min_pct, 100.0 * (dlugie + k) / n AS max_pct
+FROM bilans ORDER BY pora
+```
+
+#### Rozwiązanie w R
+
+```{r s08-r-5}
+r5 <- do.call(rbind, lapply(sort(unique(wizyty$pora)), function(p) {
+  x <- wizyty$minuty[wizyty$pora == p]
+  n <- length(x)
+  k <- sum(is.na(x))
+  d <- sum(x >= 10, na.rm = TRUE)
+  data.frame(pora = p, wizyty = n, braki = k, dlugie = d,
+             min_pct = 100 * d / n, max_pct = 100 * (d + k) / n)
+}))
+stopifnot(sum(r5$dlugie) == sum(r3$liczba[r3$dol >= 10]))
+```
+
+#### Kontrola wyniku
+
+```{r s08-test-5}
+wzorzec5 <- data.frame(pora = c("rano", "wieczor"), wizyty = c(6L, 6L),
+                       braki = c(1L, 0L), dlugie = c(0L, 6L),
+                       min_pct = c(0, 100), max_pct = c(100 / 6, 100))
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Trzy ostatnie słupki zawierają 3 + 2 + 1 = 6 wizyt. Wszystkie odbyły się wieczorem. Rano nawet po doliczeniu braku udział długich wizyt wyniósłby najwyżej około 16,67%, wieczorem wynosi 100%.
+
+**Przykładowa rekomendacja.** Przetestowałbym dodatkowy dyżur wieczorem. Sam wspólny histogram nie wskazuje pory dnia. Do stałej zmiany potrzeba danych o ruchu i obsadzie w kolejnych dniach. Jeśli opóźnienie wynika z przerw technicznych, bardziej uzasadniona może być zmiana godzin serwisu.
+
+### Powtórka i samoocena
+
+Udziały to po 50%. Gęstości wynoszą 0,5/5 = 0,1 oraz 0,5/10 = 0,05 na minutę. Pola są równe, bo wysokość razy szerokość daje w obu przypadkach 0,5.
+
+**Kryteria samooceny.** Czy oba histogramy obejmują 12 przejazdów? Czy przypisujesz każdą granicę tylko raz, rozróżniasz brak od zera i uwzględniasz skrajny scenariusz? Czy odróżniasz wybór pory dyżuru od twierdzenia o skuteczności dodatkowej osoby?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s08-samoocena}
+bledny <- r1
+bledny <- bledny[bledny$liczba > 0, ]
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s08-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

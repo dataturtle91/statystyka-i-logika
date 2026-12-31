@@ -1,0 +1,346 @@
+---
+title: "S02. Rodzaje zmiennych i skale pomiaru"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/rodzaje-zmiennych-i-skale-pomiaru.md)
+
+**Cel.** Dobierz podsumowanie do skali pomiaru i sprawdź, co się dzieje po zmianie kodów.
+
+## Dane
+
+Pięć fikcyjnych przejazdów ma kompletne dane. Numer linii jest etykietą. Ocena 1 oznacza „słaba”, 2 „przeciętna”, a 3 „dobra”. Ostatnia kolumna podaje czas trwania w minutach.
+
+```{r s02-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+ankiety <- data.frame(
+  id = 1:5,
+  linia = c(10L, 20L, 10L, 20L, 10L),
+  ocena = c(3L, 2L, 3L, 1L, 2L),
+  minuty = c(10, 20, 15, 25, 20)
+)
+DBI::dbWriteTable(con, "ankiety", ankiety, overwrite = TRUE)
+knitr::kable(ankiety)
+```
+
+## Zanim napiszesz kod
+
+1. Co wolno zmienić w numeracji linii, żeby nadal można było porównać liczbę przejazdów każdą z nich?
+2. Czy różnica między ocenami 1 i 2 musi odpowiadać różnicy między 2 i 3? Jaki rodzaj informacji zachowuje skala porządkowa?
+3. **Na papierze.** Zapisz czasy z linii 20 w sekundach. Oblicz średnią i sprawdź, czy po powrocie do minut dostajesz tę samą wartość.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Zapisz przewidywanie oraz krótkie uzasadnienie. W bloku „Własne próby” możesz przetestować swój kod. Rozwiązania i klucz znajdziesz po wszystkich zadaniach.
+
+### 1. Odtworzenie przykładu — Co podsumować dla każdej linii?
+
+Przygotuj jeden wiersz na linię. Podaj liczbę przejazdów, liczbę ocen co najmniej przeciętnych i średni czas w minutach. Które działanie wymaga uporządkowania ocen?
+
+### 2. Zmiana założenia — Czy zmieniliśmy opinie pasażerów?
+
+Zamień kod dobrej oceny z 3 na 9. Pozostałe kody zachowaj. Przewidź, czy zmieni się średnia kodów i ile ocen nadal będzie co najmniej przeciętnych. Pokaż obie miary przed zmianą i po niej w jednym wierszu.
+
+### Drugi zbiór danych do zadań 3–5
+
+Dwa punkty obsługi mierzą czas oczekiwania w minutach i proszą o ocenę po każdej wizycie. `punkt` jest etykietą, a oceny 1, 2 i 3 oznaczają kolejno „źle”, „przeciętnie” i „dobrze”. Jedna osoba nie odpowiedziała. Każda wizyta dotyczy innej osoby. Dane są fikcyjne.
+
+```{r s02-dane-drugie}
+wizyty <- data.frame(
+  id = 1:7, punkt = c("A", "A", "A", "B", "B", "B", "B"),
+  minuty = c(4, 8, 12, 3, 5, 7, 9),
+  ocena = c(1L, 3L, 3L, 2L, 2L, 2L, NA_integer_)
+)
+DBI::dbWriteTable(con, "wizyty", wizyty, overwrite = TRUE)
+knitr::kable(wizyty)
+```
+
+### 3. Samodzielne rozwiązanie — Jak opisać obsługę?
+
+Zbuduj zestawienie dla każdego punktu. Pokaż średni czas oczekiwania, liczbę udzielonych odpowiedzi i odsetek dobrych ocen wśród odpowiadających. Wynik procentowy podaj w skali od 0 do 100. Uzasadnij wybór mianownika.
+
+### 4. Analiza błędu — Ranking odporny na zmianę kodu?
+
+Analityk uznał punkt o wyższej średniej kodów za bezspornie lepszy. Zachowaj porządek ocen, przypisując im kolejno 1, 8 i 9. Porównaj średnie przed zmianą i po niej dla każdego punktu. Pomiń brakującą odpowiedź. Który wniosek trzeba wycofać?
+
+### 5. Studium przypadku — Gdzie skierować dodatkową obsadę?
+
+Kierownik chce skrócić kolejki i ograniczyć liczbę złych ocen. Ma jedną dodatkową osobę. Dla każdego punktu oblicz liczbę wizyt z oczekiwaniem ponad 7 minut i granice liczby złych ocen przy wszystkich możliwych uzupełnieniach braków. Zaproponuj decyzję i wskaż, co mogłoby ją zmienić.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmieniaj numer w nazwach obiektów dla kolejnych zadań. Zachowaj swoje wyniki do porównania.
+
+```{r s02-proby}
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Moje uzasadnienie
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Jedna osoba odwiedza punkt pięć razy i zawsze wystawia dobrą ocenę. Druga przychodzi raz i wystawia złą. Jaki jest udział dobrych ocen wśród wizyt, a jaki udział osób, które dały choć jedną dobrą ocenę?
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Można dowolnie zmienić etykiety, o ile różne linie zachowają różne identyfikatory, a wszystkie wpisy tej samej linii będą miały wspólną etykietę.
+2. Nie. Znamy kolejność ocen, lecz nie mamy miary odległości między nimi.
+3. 20 i 25 minut to 1200 i 1500 sekund. Średnia 1350 sekund to 22,5 minuty.
+
+### 1. Co podsumować dla każdej linii?
+
+#### Rozwiązanie w SQL
+
+Numer linii służy do grupowania. Próg `ocena >= 2` wykorzystuje kolejność kategorii. Dla czasu możemy sumować minuty i dzielić przez liczbę przejazdów.
+
+```{sql s02-sql-1, connection=con, output.var="sql1"}
+SELECT linia,
+       CAST(COUNT(*) AS INTEGER) AS przejazdy,
+       CAST(SUM(CASE WHEN ocena >= 2 THEN 1 ELSE 0 END) AS INTEGER) AS od_przecietnej,
+       AVG(minuty) AS srednia_min
+FROM ankiety
+GROUP BY linia
+ORDER BY linia
+```
+
+```{r s02-tabela-1}
+knitr::kable(sql1)
+```
+
+#### Rozwiązanie w R
+
+```{r s02-r-1}
+linie <- sort(unique(ankiety$linia))
+r1 <- do.call(rbind, lapply(linie, function(numer) {
+  grupa <- subset(ankiety, linia == numer)
+  data.frame(linia = numer, przejazdy = nrow(grupa),
+             od_przecietnej = sum(grupa$ocena >= 2),
+             srednia_min = mean(grupa$minuty))
+}))
+knitr::kable(r1)
+```
+
+#### Kontrola wyniku
+
+```{r s02-test-1}
+wzorzec1 <- data.frame(
+  linia = c(10L, 20L), przejazdy = c(3L, 2L),
+  od_przecietnej = c(3L, 1L), srednia_min = c(15, 22.5)
+)
+stopifnot(
+  isTRUE(all.equal(sql1, r1, tolerance = 1e-8)),
+  isTRUE(all.equal(r1, wzorzec1, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Na linii 10 wszystkie trzy oceny były co najmniej przeciętne, na linii 20 jedna z dwóch. Średnie czasy wyniosły odpowiednio 15 i 22,5 minuty. Z tych pięciu ankiet nie ustalimy, która linia jest szybsza na porównywalnych trasach.
+
+### 2. Czy zmieniliśmy opinie pasażerów?
+
+#### Rozwiązanie w SQL
+
+Nowa kolumna zachowuje kolejność trzech kategorii. Średnią kodów liczymy celowo, aby sprawdzić jej zależność od przyjętej numeracji.
+
+```{sql s02-sql-2, connection=con, output.var="sql2"}
+WITH zmiana AS (
+  SELECT ocena, CASE WHEN ocena = 3 THEN 9 ELSE ocena END AS nowa
+  FROM ankiety
+)
+SELECT AVG(ocena) AS srednia_przed, AVG(nowa) AS srednia_po,
+       CAST(COUNT(*) FILTER (WHERE ocena >= 2) AS INTEGER) AS liczba_przed,
+       CAST(COUNT(*) FILTER (WHERE nowa >= 2) AS INTEGER) AS liczba_po
+FROM zmiana
+```
+
+```{r s02-tabela-2}
+knitr::kable(sql2)
+```
+
+#### Rozwiązanie w R
+
+```{r s02-r-2}
+nowa <- ifelse(ankiety$ocena == 3, 9, ankiety$ocena)
+r2 <- data.frame(
+  srednia_przed = mean(ankiety$ocena), srednia_po = mean(nowa),
+  liczba_przed = sum(ankiety$ocena >= 2), liczba_po = sum(nowa >= 2)
+)
+knitr::kable(r2)
+```
+
+#### Kontrola wyniku
+
+```{r s02-test-2}
+wzorzec2 <- data.frame(srednia_przed = 2.2, srednia_po = 4.6,
+                       liczba_przed = 4L, liczba_po = 4L)
+stopifnot(
+  isTRUE(all.equal(sql2, r2, tolerance = 1e-8)),
+  isTRUE(all.equal(r2, wzorzec2, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Cztery oceny spełniają warunek w obu wersjach. Średnia wzrosła z 2,2 do 4,6 wyłącznie dlatego, że dwie dobre oceny dostały o sześć punktów więcej. Sama skala porządkowa nie określa odległości między kategoriami.
+
+### 3. Jak opisać obsługę?
+
+#### Rozwiązanie w SQL
+
+Średnia czasu obejmuje wszystkie wizyty. `COUNT(ocena)` pomija brak odpowiedzi, ale `COUNT(*)` policzyłoby wszystkie wiersze. W R osobno wybieramy dostępne oceny.
+
+```{sql s02-sql-3, connection=con, output.var="sql3"}
+SELECT punkt, AVG(minuty) AS srednia_min,
+       CAST(COUNT(ocena) AS INTEGER) AS odpowiedzi,
+       100.0 * COUNT(*) FILTER (WHERE ocena = 3)
+         / NULLIF(COUNT(ocena), 0) AS dobre_proc
+FROM wizyty
+GROUP BY punkt
+ORDER BY punkt
+```
+
+```{r s02-tabela-3}
+knitr::kable(sql3)
+```
+
+#### Rozwiązanie w R
+
+```{r s02-r-3}
+r3 <- do.call(rbind, lapply(sort(unique(wizyty$punkt)), function(k) {
+  w <- subset(wizyty, punkt == k)
+  oceny <- w$ocena[!is.na(w$ocena)]
+  data.frame(punkt = k, srednia_min = mean(w$minuty),
+             odpowiedzi = length(oceny),
+             dobre_proc = if (length(oceny)) 100 * mean(oceny == 3) else NA_real_)
+}))
+knitr::kable(r3)
+```
+
+#### Kontrola wyniku
+
+```{r s02-test-3}
+wzorzec3 <- data.frame(punkt = c("A", "B"), srednia_min = c(8, 6),
+                       odpowiedzi = c(3L, 3L), dobre_proc = c(200/3, 0))
+stopifnot(
+  isTRUE(all.equal(sql3, r3, tolerance = 1e-8)),
+  isTRUE(all.equal(r3, wzorzec3, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** W A dwie z trzech odpowiedzi były dobre, w B żadna z trzech. Czwarta wizyta w B ma zapisany czas i wchodzi do średniej. Braku oceny nie traktujemy jako niezadowolenia. Gdyby nie było żadnej odpowiedzi, odsetek pozostałby nieokreślony.
+
+### 4. Ranking odporny na zmianę kodu?
+
+#### Rozwiązanie w SQL
+
+Przekodowanie zmienia tylko odległości między kategoriami. W SQL pozostawiamy brak jako `NULL`, a w R wybieramy kod za pomocą pozycji w wektorze.
+
+```{sql s02-sql-4, connection=con, output.var="sql4"}
+SELECT punkt, AVG(ocena) AS przed,
+       AVG(CASE ocena WHEN 1 THEN 1 WHEN 2 THEN 8 WHEN 3 THEN 9 END) AS po
+FROM wizyty
+GROUP BY punkt
+ORDER BY punkt
+```
+
+```{r s02-tabela-4}
+knitr::kable(sql4)
+```
+
+#### Rozwiązanie w R
+
+```{r s02-r-4}
+kody <- c(1, 8, 9)
+r4 <- do.call(rbind, lapply(sort(unique(wizyty$punkt)), function(k) {
+  x <- wizyty$ocena[wizyty$punkt == k]
+  data.frame(punkt = k, przed = mean(x, na.rm = TRUE),
+             po = mean(kody[x], na.rm = TRUE))
+}))
+knitr::kable(r4)
+```
+
+#### Kontrola wyniku
+
+```{r s02-test-4}
+wzorzec4 <- data.frame(punkt = c("A", "B"), przed = c(7/3, 2), po = c(19/3, 8))
+stopifnot(
+  isTRUE(all.equal(sql4, r4, tolerance = 1e-8)),
+  isTRUE(all.equal(r4, wzorzec4, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Według pierwszego kodowania wygrywa A, według drugiego B. W obu wersjach opinie są identyczne. Ranking ze średniej zależy od arbitralnych odległości między kategoriami. Porównanie udziałów dobrych ocen pozostaje bez zmian.
+
+### 5. Gdzie skierować dodatkową obsadę?
+
+#### Rozwiązanie w SQL
+
+Dolna granica obejmuje wyłącznie znane złe oceny. Górna dodaje do nich wszystkie braki. Pozwala to ocenić wrażliwość decyzji bez przypisywania odpowiedzi konkretnej osobie.
+
+```{sql s02-sql-5, connection=con, output.var="sql5"}
+SELECT punkt,
+       CAST(COUNT(*) FILTER (WHERE minuty > 7) AS INTEGER) AS dlugo,
+       CAST(COUNT(*) FILTER (WHERE ocena = 1) AS INTEGER) AS zle_min,
+       CAST(COUNT(*) FILTER (WHERE ocena = 1 OR ocena IS NULL) AS INTEGER) AS zle_max
+FROM wizyty
+GROUP BY punkt
+ORDER BY punkt
+```
+
+```{r s02-tabela-5}
+knitr::kable(sql5)
+```
+
+#### Rozwiązanie w R
+
+```{r s02-r-5}
+r5 <- do.call(rbind, lapply(sort(unique(wizyty$punkt)), function(k) {
+  w <- subset(wizyty, punkt == k)
+  zle <- sum(w$ocena == 1, na.rm = TRUE)
+  data.frame(punkt = k, dlugo = sum(w$minuty > 7),
+             zle_min = zle, zle_max = zle + sum(is.na(w$ocena)))
+}))
+knitr::kable(r5)
+```
+
+#### Kontrola wyniku
+
+```{r s02-test-5}
+wzorzec5 <- data.frame(punkt = c("A", "B"), dlugo = c(2L, 1L),
+                       zle_min = c(1L, 0L), zle_max = c(1L, 1L))
+stopifnot(
+  isTRUE(all.equal(sql5, r5, tolerance = 1e-8)),
+  isTRUE(all.equal(r5, wzorzec5, tolerance = 1e-8))
+)
+```
+
+**Przykładowa rekomendacja.** Na próbę wzmocniłbym A. Ponad siedem minut czekały tam dwie osoby na trzy, w B jedna na cztery. Nawet przy najgorszym uzupełnieniu braków B nie ma więcej złych ocen niż A. To tylko siedem wizyt. Przed stałą zmianą grafiku zebrałbym dane z różnych zmian i sprawdził, czy dodatkowa osoba skraca kolejkę.
+
+### Powtórka i samoocena
+
+Pięć z sześciu wizyt otrzymało dobrą ocenę, ale tylko jedna z dwóch osób ją wystawiła. Różnicę wyjaśnia [jednostka analizy z S01](../../teoria/statystyka/populacja-proba-i-jednostka-obserwacji.md).
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Uzasadnij priorytet, uwzględnij różne liczby wizyt oraz brak oceny i wskaż dane potrzebne do oceny skutków decyzji. Możesz też uzasadnić odroczenie decyzji.
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj wybraną tabelę z wzorcem o tym samym numerze. Zachowaj nazwy i kolejność kolumn oraz porządek wierszy z przykładu. Funkcja zwraca `TRUE` lub opis różnicy. Uzasadnienie oceń według kryteriów powyżej.
+
+```{r s02-samoocena}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+Opis braków w obliczeniach znajdziesz w dokumentacji [DuckDB](https://duckdb.org/docs/stable/sql/data_types/nulls) i [porównań w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Comparison.html).
+
+## Zakończenie
+
+```{r s02-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

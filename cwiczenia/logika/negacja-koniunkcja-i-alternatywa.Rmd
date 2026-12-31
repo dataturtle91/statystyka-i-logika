@@ -1,0 +1,348 @@
+---
+title: "L02. Negacja, koniunkcja i alternatywa"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/negacja-koniunkcja-i-alternatywa.md)
+
+**Cel.** Zbuduj pełną tabelę prawdy i ustal, komu zmiana reguły odbierze prawo wejścia na prom.
+
+## Dane
+
+Cztery fikcyjne przypadki obejmują wszystkie kombinacje dwóch odpowiedzi. `p` oznacza posiadanie ważnego biletu papierowego, `q` elektronicznego. `TRUE` to prawda, `FALSE` to fałsz. Obie informacje są zawsze znane.
+
+```{r l02-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+bilety <- expand.grid(
+  q = c(FALSE, TRUE), p = c(FALSE, TRUE),
+  KEEP.OUT.ATTRS = FALSE
+)
+bilety <- data.frame(id = 1:4, p = bilety$p, q = bilety$q)
+DBI::dbWriteTable(con, "bilety", bilety, overwrite = TRUE)
+knitr::kable(bilety)
+```
+
+## Zanim napiszesz kod
+
+1. Co wystarczy wiedzieć o jednym z dwóch zdań, by mieć pewność, że ich koniunkcja jest fałszywa?
+2. Czy osoba bez biletu papierowego na pewno nie ma żadnego biletu? Podaj kontrprzykład.
+3. **Na papierze.** Rozpisz cztery pary wartości p i q. Dla każdej zaznacz, czy pasażer ma przynajmniej jedną wersję biletu i czy ma dokładnie jedną wersję.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Zapisz przewidywanie oraz krótkie uzasadnienie. W bloku „Własne próby” możesz przetestować swój kod. Rozwiązania i klucz znajdziesz po wszystkich zadaniach.
+
+### 1. Odtworzenie przykładu — Która reguła pozwala wejść?
+
+Zachowaj identyfikator oraz obie informacje o biletach. Dodaj trzy kolumny logiczne, które oznaczają kolejno brak biletu papierowego, posiadanie obu wersji i posiadanie co najmniej jednej. Czy pasażer bez papierowego biletu może spełniać ostatni warunek?
+
+### 2. Zmiana założenia — Co zmienia słowo „dokładnie”?
+
+Zastąp regułę „co najmniej jeden” regułą „dokładnie jeden”. Przewidź, dla ilu kombinacji zmieni się decyzja. Zwróć wyłącznie wiersze z różnymi decyzjami, pokazując identyfikator, stan obu biletów i wyniki obu reguł.
+
+### Drugi zbiór danych do zadań 3–5
+
+Fikcyjna biblioteka oferuje bezpłatne miejsca na warsztatach. Każdy wiersz to zgłoszenie innej osoby. Niższe `id` oznacza wcześniejsze zgłoszenie. Kolumny opisują status studenta, członkostwo w klubie i aktywną blokadę konta. Znamy wszystkie trzy informacje.
+
+```{r l02-dane-drugie}
+zapisy <- data.frame(
+  id = 1:8,
+  student = rep(c(FALSE, TRUE), 4),
+  klub = rep(c(FALSE, FALSE, TRUE, TRUE), 2),
+  blokada = rep(c(FALSE, TRUE), each = 4)
+)
+DBI::dbWriteTable(con, "zapisy", zapisy, overwrite = TRUE)
+knitr::kable(zapisy)
+```
+
+### 3. Samodzielne rozwiązanie — Jak zapisać regulamin?
+
+„Student lub członek klubu może skorzystać z oferty. Można spełniać oba warunki. Aktywna blokada wyklucza każdego”. Oznacz trzy fakty literami i zapisz formułę na papierze. Pokaż dla każdego identyfikatora, czy zgłoszenie spełnia regulamin.
+
+### 4. Analiza błędu — Komu filtr przyznał miejsce przez pomyłkę?
+
+Programista zapisał warunek „student lub (członek klubu bez blokady)”. Zwróć wyłącznie identyfikatory, dla których jego decyzja różni się od regulaminu, oraz obie decyzje. Wyjaśnij błąd i zaproponuj jednoznaczne brzmienie zasady.
+
+### 5. Studium przypadku — Dwa miejsca i trzy uprawnione osoby
+
+Biblioteka ma dwa miejsca. Rozważa przydział według kolejności zgłoszeń albo pierwszeństwo osób spełniających oba kryteria, a potem kolejność zgłoszeń. W obu wariantach obowiązuje zakaz dla zablokowanych. Zwróć listę uprawnionych osób z dwiema kolumnami przydziału. Rekomenduj jedną politykę i wyjaśnij jej konsekwencje.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmieniaj numer w nazwach obiektów dla kolejnych zadań. Zachowaj swoje wyniki do porównania.
+
+```{r l02-proby}
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Moje uzasadnienie
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Na innych warsztatach jest 12 studentów i 9 członków klubu, w tym 4 osoby z obiema cechami. Nikt nie ma blokady. Ile różnych osób ma uprawnienie i ile spełnia dokładnie jedno kryterium?
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Wystarczy, że jedno zdanie jest fałszywe. Wynik koniunkcji pozostanie fałszywy przy dowolnej wartości drugiego.
+2. Nie. Pasażer może mieć wyłącznie bilet elektroniczny.
+3. Dla par (0,0), (0,1), (1,0) i (1,1) dostajemy odpowiednio 0, 1, 1, 1 dla „przynajmniej jednej” oraz 0, 1, 1, 0 dla „dokładnie jednej”.
+
+### 1. Która reguła pozwala wejść?
+
+#### Rozwiązanie w SQL
+
+Operatory `NOT`, `AND` oraz `OR` zapisują odpowiednio negację, koniunkcję i alternatywę nierozłączną. Każde wyrażenie obliczamy dla całego zestawu przypadków.
+
+```{sql l02-sql-1, connection=con, output.var="sql1"}
+SELECT id, p, q,
+       NOT p AS bez_papieru,
+       p AND q AS oba,
+       p OR q AS minimum_jeden
+FROM bilety
+ORDER BY id
+```
+
+```{r l02-tabela-1}
+knitr::kable(sql1)
+```
+
+#### Rozwiązanie w R
+
+```{r l02-r-1}
+dane <- bilety[order(bilety$id), ]
+# Operatory !, & i | działają na kolejnych elementach kolumn.
+r1 <- transform(dane, bez_papieru = !p, oba = p & q,
+                minimum_jeden = p | q)
+knitr::kable(r1)
+```
+
+#### Kontrola wyniku
+
+```{r l02-test-1}
+wzorzec1 <- data.frame(
+  id = 1:4, p = c(FALSE, FALSE, TRUE, TRUE),
+  q = c(FALSE, TRUE, FALSE, TRUE),
+  bez_papieru = c(TRUE, TRUE, FALSE, FALSE),
+  oba = c(FALSE, FALSE, FALSE, TRUE),
+  minimum_jeden = c(FALSE, TRUE, TRUE, TRUE)
+)
+stopifnot(
+  isTRUE(all.equal(sql1, r1, tolerance = 1e-8)),
+  isTRUE(all.equal(r1, wzorzec1, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Przypadek 2 pokazuje pasażera bez biletu papierowego, który ma ważny bilet elektroniczny. Wystarcza to do spełnienia warunku „co najmniej jeden”. Przypadek 1 również oznacza brak biletu papierowego, lecz tym razem nie ma żadnego biletu.
+
+### 2. Co zmienia słowo „dokładnie”?
+
+#### Rozwiązanie w SQL
+
+W SQL wymagamy co najmniej jednej wersji i wykluczamy posiadanie obu. `<>` wybiera różne wartości. W R alternatywę rozłączną oblicza funkcja `xor()`.
+
+```{sql l02-sql-2, connection=con, output.var="sql2"}
+WITH decyzje AS (
+  SELECT id, p, q,
+         p OR q AS minimum_jeden,
+         (p OR q) AND NOT (p AND q) AS dokladnie_jeden
+  FROM bilety
+)
+SELECT id, p, q, minimum_jeden, dokladnie_jeden
+FROM decyzje
+WHERE minimum_jeden <> dokladnie_jeden
+ORDER BY id
+```
+
+```{r l02-tabela-2}
+knitr::kable(sql2)
+```
+
+#### Rozwiązanie w R
+
+```{r l02-r-2}
+decyzje <- transform(dane, minimum_jeden = p | q,
+                     dokladnie_jeden = xor(p, q))
+r2 <- subset(decyzje, minimum_jeden != dokladnie_jeden)
+rownames(r2) <- NULL
+knitr::kable(r2)
+```
+
+#### Kontrola wyniku
+
+```{r l02-test-2}
+wzorzec2 <- data.frame(
+  id = 4L, p = TRUE, q = TRUE,
+  minimum_jeden = TRUE, dokladnie_jeden = FALSE
+)
+stopifnot(
+  isTRUE(all.equal(sql2, r2, tolerance = 1e-8)),
+  isTRUE(all.equal(r2, wzorzec2, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Tylko przypadek 4 zmienia wynik. Pasażer z obiema wersjami spełnia poprzednią regułę, ale odpada przy nowej. Sprawdziliśmy wszystkie możliwe kombinacje, więc znamy pełną listę różnic. Nie wiemy, jak często taka sytuacja występuje wśród rzeczywistych pasażerów.
+
+### 3. Jak zapisać regulamin?
+
+#### Rozwiązanie w SQL
+
+Niech s oznacza studenta, k członka klubu, a b blokadę. Reguła ma postać $(s \lor k) \land \neg b$. Nawias łączy obie podstawy przyznania miejsca przed sprawdzeniem blokady.
+
+```{sql l02-sql-3, connection=con, output.var="sql3"}
+SELECT id, (student OR klub) AND NOT blokada AS uprawniony
+FROM zapisy
+ORDER BY id
+```
+
+```{r l02-tabela-3}
+knitr::kable(sql3)
+```
+
+#### Rozwiązanie w R
+
+```{r l02-r-3}
+z <- zapisy[order(zapisy$id), ]
+r3 <- data.frame(id = z$id,
+                 uprawniony = (z$student | z$klub) & !z$blokada)
+knitr::kable(r3)
+```
+
+#### Kontrola wyniku
+
+```{r l02-test-3}
+wzorzec3 <- data.frame(id = 1:8,
+  uprawniony = c(FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE))
+stopifnot(
+  isTRUE(all.equal(sql3, r3, tolerance = 1e-8)),
+  isTRUE(all.equal(r3, wzorzec3, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Warunek spełniają osoby 2, 3 i 4. Osoba 4 ma obie podstawy, a osoba 8 ma obie podstawy i blokadę. Ten ostatni przypadek sprawdza, czy zakaz rzeczywiście obejmuje wszystkich.
+
+### 4. Komu filtr przyznał miejsce przez pomyłkę?
+
+#### Rozwiązanie w SQL
+
+Błędny warunek to $s \lor (k \land \neg b)$. Porównujemy obie formuły dla każdego zgłoszenia i zostawiamy różnice.
+
+```{sql l02-sql-4, connection=con, output.var="sql4"}
+WITH oceny AS (
+  SELECT id, student OR (klub AND NOT blokada) AS filtr,
+         (student OR klub) AND NOT blokada AS regulamin
+  FROM zapisy
+)
+SELECT id, filtr, regulamin
+FROM oceny
+WHERE filtr <> regulamin
+ORDER BY id
+```
+
+```{r l02-tabela-4}
+knitr::kable(sql4)
+```
+
+#### Rozwiązanie w R
+
+```{r l02-r-4}
+oceny <- data.frame(id = z$id,
+  filtr = z$student | (z$klub & !z$blokada),
+  regulamin = (z$student | z$klub) & !z$blokada)
+r4 <- subset(oceny, filtr != regulamin)
+rownames(r4) <- NULL
+knitr::kable(r4)
+```
+
+#### Kontrola wyniku
+
+```{r l02-test-4}
+wzorzec4 <- data.frame(id = c(6L, 8L), filtr = c(TRUE, TRUE),
+                       regulamin = c(FALSE, FALSE))
+stopifnot(
+  isTRUE(all.equal(sql4, r4, tolerance = 1e-8)),
+  isTRUE(all.equal(r4, wzorzec4, tolerance = 1e-8))
+)
+```
+
+**Wniosek.** Filtr dopuszcza zablokowanych studentów 6 i 8, ponieważ sprawdza blokadę tylko przy członkostwie. Poprawiona zasada brzmi „Wymagamy braku blokady oraz przynajmniej jednego uprawnienia, studenckiego lub klubowego”. Osiem wierszy obejmuje wszystkie kombinacje trzech wartości dwuwartościowych.
+
+### 5. Dwa miejsca i trzy uprawnione osoby
+
+#### Rozwiązanie w SQL
+
+Najpierw wybieramy uprawnione osoby. Każdą umieszczamy w dwóch kolejkach. W drugiej kolejce pierwszeństwo daje koniunkcja, a przy remisie rozstrzyga identyfikator. W SQL `ROW_NUMBER()` numeruje zgłoszenia w zadanej kolejności.
+
+```{sql l02-sql-5, connection=con, output.var="sql5"}
+WITH kandydaci AS (
+  SELECT id, student AND klub AS oba
+  FROM zapisy
+  WHERE (student OR klub) AND NOT blokada
+)
+SELECT id,
+       ROW_NUMBER() OVER (ORDER BY id) <= 2 AS kolejnosc,
+       ROW_NUMBER() OVER (ORDER BY oba DESC, id) <= 2 AS priorytet
+FROM kandydaci
+ORDER BY id
+```
+
+```{r l02-tabela-5}
+knitr::kable(sql5)
+```
+
+#### Rozwiązanie w R
+
+```{r l02-r-5}
+kandydaci <- subset(zapisy, (student | klub) & !blokada)
+kandydaci <- kandydaci[order(kandydaci$id), ]
+oba <- kandydaci$student & kandydaci$klub
+kolejka <- order(!oba, kandydaci$id)
+r5 <- data.frame(id = kandydaci$id,
+                 kolejnosc = seq_len(nrow(kandydaci)) <= 2,
+                 priorytet = seq_len(nrow(kandydaci)) %in% head(kolejka, 2))
+knitr::kable(r5)
+```
+
+#### Kontrola wyniku
+
+```{r l02-test-5}
+wzorzec5 <- data.frame(id = 2:4, kolejnosc = c(TRUE, TRUE, FALSE),
+                       priorytet = c(TRUE, FALSE, TRUE))
+stopifnot(
+  isTRUE(all.equal(sql5, r5, tolerance = 1e-8)),
+  isTRUE(all.equal(r5, wzorzec5, tolerance = 1e-8))
+)
+```
+
+**Przykładowa rekomendacja.** Wybrałbym kolejność zgłoszeń, jeśli oba uprawnienia mają mieć taką samą wagę. Miejsca dostaną wtedy osoby 2 i 3. Pierwszeństwo podwójnego uprawnienia zastąpiłoby osobę 3 osobą 4. Przy takim wyborze warto wyjaśnić cel preferencji i ogłosić ją przed zapisami. Sama tabela prawdy rozstrzyga uprawnienie, ale nie rozstrzyga, która zasada jest sprawiedliwsza.
+
+### Powtórka i samoocena
+
+Uprawnionych jest 12 + 9 − 4 = 17 osób. Dokładnie jedno kryterium spełnia 17 − 4 = 13 osób. Liczymy ludzi, a nie liczbę ich uprawnień, podobnie jak w [S01](../../teoria/statystyka/populacja-proba-i-jednostka-obserwacji.md).
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Obie listy powinny respektować blokadę oraz limit miejsc. Wskaż osobę zyskującą i tracącą po zmianie reguły. Oddziel przyjęte kryterium sprawiedliwości od przewidywań, których nie da się zweryfikować w tych danych.
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj wybraną tabelę z wzorcem o tym samym numerze. Zachowaj nazwy i kolejność kolumn oraz porządek wierszy z przykładu. Funkcja zwraca `TRUE` lub opis różnicy. Uzasadnienie oceń według kryteriów powyżej.
+
+```{r l02-samoocena}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+Operatory działające na całych wektorach opisuje [dokumentacja logiki w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html).
+
+## Zakończenie
+
+```{r l02-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

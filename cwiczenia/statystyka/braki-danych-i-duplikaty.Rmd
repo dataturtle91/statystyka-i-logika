@@ -1,0 +1,350 @@
+---
+title: "S03. Braki danych i duplikaty"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/braki-danych-i-duplikaty.md)
+
+**Cel.** Ustal, ile kursów wymaga odzyskania pomiaru. Potem zdecyduj, czy sprzeczne wpisy pozwalają ocenić terminowość dostaw.
+
+## Dane
+
+Wpis to komunikat z jednego dnia. `kurs` wskazuje wykonany kurs. Powtórne komunikaty o tym samym kursie w tej tabeli mają identyczną treść. `minuty` to opóźnienie w minutach, zero oznacza przyjazd o czasie. R zapisuje brak jako `NA`, a DuckDB jako `NULL`. Wszystkie klucze są znane.
+
+```{r s03-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+dziennik <- data.frame(
+  wpis = 1:6,
+  kurs = c(11L, 12L, 11L, 13L, 14L, 13L),
+  minuty = c(0, 0, 0, NA_real_, 7, NA_real_)
+)
+DBI::dbWriteTable(con, "dziennik", dziennik, overwrite = TRUE)
+knitr::kable(dziennik)
+```
+
+## Zanim napiszesz kod
+
+1. Czy identyczne opóźnienie wystarcza do rozpoznania kopii?
+2. Czym różni się kurs z zerem od kursu bez pomiaru?
+3. **Na papierze.** Wypisz po jednym wyniku na kurs. Policz nadmiarowe wpisy i braki przed oraz po usunięciu kopii.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Liczby wpisów i jednostek podawaj jako liczby całkowite. Wskaźniki procentowe obliczaj bez zaokrąglania.
+
+### 1. Odtworzenie przykładu — Ile pomiarów trzeba odzyskać?
+
+Zwróć jeden wiersz z kolumnami `wpisy`, `braki_wpisow`, `kursy`, `kopie`, `braki_kursow` i `kompletnosc_pct`. Ostatnia kolumna to procent kursów ze znanym pomiarem. Wyjaśnij różnicę między dwiema liczbami braków.
+
+### 2. Zmiana założenia — Co oznacza zero?
+
+Dostawca twierdzi teraz, że zero było kodem braku. Przed obliczeniami przewidź kierunek zmiany kompletności. Dla tej interpretacji podaj `kursy`, `znane`, `braki`, `kompletnosc_pct` w jednym wierszu. Co pozwoliłoby wybrać interpretację?
+
+### Drugi zbiór danych do zadań 3–5
+
+Wszystkie paczki dotarły do odbiorców. `paczka` identyfikuje dostawę, `wpis` komunikat, a `minuty` czas dostawy w minutach. Komunikaty mogą być kopiami lub zawierać różne pomiary. Kolejność wpisów nie daje pierwszeństwa żadnemu z nich. Brak czasu oznacza brak pomiaru.
+
+```{r s03-dane-drugie}
+dostawy <- data.frame(
+  wpis = 1:8,
+  paczka = c(21L, 22L, 23L, 24L, 25L, 26L, 24L, 25L),
+  minuty = c(8, 8, NA_real_, 8, 20, 35, 30, 20)
+)
+DBI::dbWriteTable(con, "dostawy", dostawy, overwrite = TRUE)
+knitr::kable(dostawy)
+```
+
+### 3. Samodzielne rozwiązanie — Które dostawy wymagają wyjaśnienia?
+
+Przygotuj zestawienie według klucza `paczka`. Dodaj `wpisy`, liczbę różnych znanych czasów `rozne_czasy` oraz `stan` równy `brak`, `zgodny` lub `konflikt` odpowiednio dla zera, jednej lub kilku różnych znanych wartości. Wskaż paczki do sprawdzenia.
+
+### 4. Analiza błędu — Czy każdy czas oznacza jedną paczkę?
+
+Raport podaje „Po usunięciu powtórzonych czasów zostaje tyle wartości, ile było dostaw z pewnym pomiarem”. Na potrzeby zadania przyjmij za pewny jeden różny znany czas na paczkę. Tylko dla takich paczek pokaż `minuty` i liczbę `paczek` według czasu. Wskaż kontrprzykład, błędne założenie i popraw zdanie.
+
+### 5. Studium przypadku — Czy potwierdzić realizację celu?
+
+Cel to co najmniej 75% wszystkich dostaw w czasie do 20 minut włącznie. Uznaj zgodne pomiary za wiarygodne. Dla konfliktu jedna z zapisanych wartości jest prawdziwa. W jednym wierszu podaj `dostawy`, `na_czas` (potwierdzone), `niepewne`, najmniejszy i największy możliwy odsetek `min_pct`, `max_pct`. Zaproponuj, co opublikować i jakie źródło sprawdzić w pierwszej kolejności. Uzasadnij wybór i podaj ograniczenie.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s03-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do jednostki obserwacji z S01. Linia numeruje kursy od 1 każdego dnia. W poniedziałek i we wtorek kurs 1 ma po jednym wpisie bez pomiaru. Ile jest braków i jakiego klucza użyjesz?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Zobacz [agregaty w DuckDB](https://duckdb.org/docs/stable/sql/functions/aggregates), [braki w DuckDB](https://duckdb.org/docs/stable/sql/data_types/nulls) i [rozpoznawanie duplikatów w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/duplicated.html).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Nie. Kursy 11 i 12 mają po 0 minut opóźnienia i różne numery.
+2. Zero to potwierdzony punktualny przyjazd według pierwotnego opisu. Bez pomiaru nie znamy wyniku.
+3. Dla kursów 11–14 otrzymujemy kolejno 0, 0, brak i 7 minut. Nadmiarowe są wpisy 3 i 6. Dwa braki we wpisach dotyczą jednego kursu.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s03-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Ile pomiarów trzeba odzyskać?
+
+Najpierw pomijamy numer komunikatu. W tym dzienniku unikalne pary kursu i pomiaru dają jeden wiersz na kurs, także dla dwóch kopii z brakiem. `COUNT(*)` liczy wiersze, `COUNT(minuty)` tylko znane wartości. `CROSS JOIN` dołącza do każdego kursu ten sam jednowierszowy bilans wpisów. W R `duplicated()` oznacza kolejne wystąpienia klucza. Zachowanie pierwszego wpisu jest tu uzasadnione, bo dla danego kursu kopie są zgodne.
+
+#### Rozwiązanie w SQL
+
+```{sql s03-sql-1, connection=con, output.var="sql1"}
+WITH kursy_dnia AS (
+  SELECT DISTINCT kurs, minuty FROM dziennik
+), wpisy_dnia AS (
+  SELECT COUNT(*) AS n, COUNT(*) - COUNT(minuty) AS braki
+  FROM dziennik
+)
+SELECT CAST(n AS INTEGER) AS wpisy, CAST(braki AS INTEGER) AS braki_wpisow,
+       CAST(COUNT(*) AS INTEGER) AS kursy,
+       CAST(n - COUNT(*) AS INTEGER) AS kopie,
+       CAST(COUNT(*) - COUNT(minuty) AS INTEGER) AS braki_kursow,
+       100.0 * COUNT(minuty) / COUNT(*) AS kompletnosc_pct
+FROM kursy_dnia CROSS JOIN wpisy_dnia
+GROUP BY n, braki
+```
+
+#### Rozwiązanie w R
+
+```{r s03-r-1}
+kursy <- dziennik[!duplicated(dziennik$kurs), ]
+r1 <- data.frame(
+  wpisy = nrow(dziennik), braki_wpisow = sum(is.na(dziennik$minuty)),
+  kursy = nrow(kursy), kopie = nrow(dziennik) - nrow(kursy),
+  braki_kursow = sum(is.na(kursy$minuty)),
+  kompletnosc_pct = 100 * mean(!is.na(kursy$minuty))
+)
+```
+
+#### Kontrola wyniku
+
+```{r s03-test-1}
+wzorzec1 <- data.frame(wpisy = 6L, braki_wpisow = 2L, kursy = 4L,
+                       kopie = 2L, braki_kursow = 1L, kompletnosc_pct = 75)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Oba puste pola dotyczą kursu 13. Trzeba odzyskać jeden pomiar. Kompletność 75% nie mówi, czy zarejestrowane wartości są poprawne.
+
+### 2. Co oznacza zero?
+
+`NULLIF` zastępuje wartość równą drugiemu argumentowi przez `NULL`. W R zmieniamy kopię wektora. Pierwotne dane pozostają dostępne.
+
+#### Rozwiązanie w SQL
+
+```{sql s03-sql-2, connection=con, output.var="sql2"}
+WITH pomiary AS (
+  SELECT DISTINCT kurs, NULLIF(minuty, 0) AS czas FROM dziennik
+)
+SELECT CAST(COUNT(*) AS INTEGER) AS kursy,
+       CAST(COUNT(czas) AS INTEGER) AS znane,
+       CAST(COUNT(*) - COUNT(czas) AS INTEGER) AS braki,
+       100.0 * COUNT(czas) / COUNT(*) AS kompletnosc_pct
+FROM pomiary
+```
+
+#### Rozwiązanie w R
+
+```{r s03-r-2}
+czas <- kursy$minuty
+czas[!is.na(czas) & czas == 0] <- NA_real_
+r2 <- data.frame(kursy = length(czas), znane = sum(!is.na(czas)),
+                 braki = sum(is.na(czas)),
+                 kompletnosc_pct = 100 * mean(!is.na(czas)))
+```
+
+#### Kontrola wyniku
+
+```{r s03-test-2}
+wzorzec2 <- data.frame(kursy = 4L, znane = 1L, braki = 3L, kompletnosc_pct = 25)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Znikają dwa pomiary, więc kompletność spada z 75% do 25%. Wybór kodowania wymaga specyfikacji rejestratora z tego dnia. Sam rozkład liczb go nie rozstrzyga.
+
+### 3. Które dostawy wymagają wyjaśnienia?
+
+`COUNT(DISTINCT minuty)` pomija braki. W R usuwamy je jawnie przed wyznaczeniem różnych wartości. Liczba komunikatów pozwala odróżnić pojedynczy wpis od zgodnych kopii.
+
+#### Rozwiązanie w SQL
+
+```{sql s03-sql-3, connection=con, output.var="sql3"}
+SELECT paczka, CAST(COUNT(*) AS INTEGER) AS wpisy,
+       CAST(COUNT(DISTINCT minuty) AS INTEGER) AS rozne_czasy,
+       CASE COUNT(DISTINCT minuty)
+         WHEN 0 THEN 'brak' WHEN 1 THEN 'zgodny' ELSE 'konflikt'
+       END AS stan
+FROM dostawy
+GROUP BY paczka ORDER BY paczka
+```
+
+#### Rozwiązanie w R
+
+```{r s03-r-3}
+numery <- sort(unique(dostawy$paczka))
+grupy <- lapply(numery, function(n) dostawy$minuty[dostawy$paczka == n])
+ile <- vapply(grupy, function(x) length(unique(x[!is.na(x)])), integer(1))
+r3 <- data.frame(paczka = numery, wpisy = lengths(grupy), rozne_czasy = ile,
+                 stan = ifelse(ile == 0, "brak",
+                               ifelse(ile == 1, "zgodny", "konflikt")))
+```
+
+#### Kontrola wyniku
+
+```{r s03-test-3}
+wzorzec3 <- data.frame(
+  paczka = 21:26, wpisy = c(1L, 1L, 1L, 2L, 2L, 1L),
+  rozne_czasy = c(1L, 1L, 0L, 2L, 1L, 1L),
+  stan = c("zgodny", "zgodny", "brak", "konflikt", "zgodny", "zgodny")
+)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Paczka 23 wymaga odzyskania pomiaru, a 24 rozstrzygnięcia między 8 i 30 minutami. Dwa wpisy o paczce 25 podają ten sam czas. Zgodność nie gwarantuje prawdziwości pomiaru.
+
+### 4. Czy każdy czas oznacza jedną paczkę?
+
+Po pogrupowaniu według paczki zostawiamy zgodne pomiary. Minimum służy wyłącznie do odczytu jedynej znanej wartości. Dopiero potem grupujemy po czasie.
+
+#### Rozwiązanie w SQL
+
+```{sql s03-sql-4, connection=con, output.var="sql4"}
+WITH zgodne AS (
+  SELECT paczka, MIN(minuty) AS minuty
+  FROM dostawy GROUP BY paczka HAVING COUNT(DISTINCT minuty) = 1
+)
+SELECT minuty, CAST(COUNT(*) AS INTEGER) AS paczek
+FROM zgodne GROUP BY minuty ORDER BY minuty
+```
+
+#### Rozwiązanie w R
+
+```{r s03-r-4}
+pewne <- vapply(grupy[ile == 1], function(x) unique(x[!is.na(x)]), numeric(1))
+czasy <- sort(unique(pewne))
+r4 <- data.frame(minuty = czasy,
+                 paczek = vapply(czasy, function(x) sum(pewne == x), integer(1)))
+```
+
+#### Kontrola wyniku
+
+```{r s03-test-4}
+wzorzec4 <- data.frame(minuty = c(8, 20, 35), paczek = c(2L, 1L, 1L))
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Paczki 21 i 22 dotarły w 8 minut. Czas nie jest kluczem dostawy. Poprawny raport mówi o czterech dostawach z jednoznacznym pomiarem i trzech różnych czasach. Nie ustala czasu dwóch pozostałych dostaw.
+
+### 5. Czy potwierdzić realizację celu?
+
+Na tych danych konflikt obejmuje obie strony progu. Dostawę z brakiem oraz sporną liczymy jako niepewne. Dolny wynik uwzględnia wyłącznie potwierdzone sukcesy, górny także oba możliwe sukcesy. Mianownik jest stały.
+
+#### Rozwiązanie w SQL
+
+```{sql s03-sql-5, connection=con, output.var="sql5"}
+WITH paczki AS (
+  SELECT paczka, COUNT(DISTINCT minuty) AS k, MIN(minuty) AS czas
+  FROM dostawy GROUP BY paczka
+), bilans AS (
+  SELECT COUNT(*) AS n,
+         SUM(CASE WHEN k = 1 AND czas <= 20 THEN 1 ELSE 0 END) AS tak,
+         SUM(CASE WHEN k <> 1 THEN 1 ELSE 0 END) AS brak
+  FROM paczki
+)
+SELECT CAST(n AS INTEGER) AS dostawy, CAST(tak AS INTEGER) AS na_czas,
+       CAST(brak AS INTEGER) AS niepewne,
+       100.0 * tak / n AS min_pct, 100.0 * (tak + brak) / n AS max_pct
+FROM bilans
+```
+
+#### Rozwiązanie w R
+
+```{r s03-r-5}
+n <- length(grupy)
+tak <- sum(pewne <= 20)
+brak <- sum(ile != 1)
+r5 <- data.frame(dostawy = n, na_czas = tak, niepewne = brak,
+                 min_pct = 100 * tak / n, max_pct = 100 * (tak + brak) / n)
+```
+
+#### Kontrola wyniku
+
+```{r s03-test-5}
+wzorzec5 <- data.frame(dostawy = 6L, na_czas = 3L, niepewne = 2L,
+                       min_pct = 50, max_pct = 100 * 5 / 6)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Pewne są trzy terminowe dostawy i jedna spóźniona. Możliwe jest od 3 do 5 terminowych dostaw na 6, czyli od 50% do około 83,33%. Cel wymaga pięciu sukcesów.
+
+**Przykładowa rekomendacja.** Opublikowałbym zakres i poprosił o potwierdzenie odbioru paczki 24. Gdyby potwierdzono 30 minut, nawet terminowa dostawa 23 nie wystarczyłaby do osiągnięcia celu. Można też zacząć od paczki 23, jeśli jej czas łatwiej odtworzyć. Do potwierdzenia celu potrzeba obu korzystnych rozstrzygnięć. Zakres dotyczy tylko tych sześciu paczek.
+
+### Powtórka i samoocena
+
+Dla jednej linii kluczem jest para (data, numer kursu). Mamy dwa różne kursy i dwa braki. Numer 1 bez daty połączyłby je błędnie.
+
+**Kryteria samooceny.** Czy umiesz wskazać klucz, rozróżnić kopię, konflikt i brak, a następnie wyjaśnić obie granice wyniku? Uzasadnij, która informacja pozwoli wykluczyć realizację celu, a jaka wystarczy do jego potwierdzenia.
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s03-samoocena}
+bledny <- r1
+bledny$braki_kursow <- 2L
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s03-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

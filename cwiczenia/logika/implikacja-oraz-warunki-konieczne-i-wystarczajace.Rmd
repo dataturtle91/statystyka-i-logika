@@ -1,0 +1,331 @@
+---
+title: "L04. Implikacja oraz warunki konieczne i wystarczające"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/implikacja-oraz-warunki-konieczne-i-wystarczajace.md)
+
+**Cel.** Znajdź naruszenia reguły ulgowej, sprawdź jej odwrotność i przygotuj raport o realizacji obietnicy wysyłki, gdy część informacji jest nieznana.
+
+## Dane
+
+W każdej kontroli `p` oznacza skorzystanie z ulgi, `q` ważne uprawnienie do niej. `TRUE` to prawda, `FALSE` to fałsz. Cztery wiersze obejmują wszystkie możliwe pary znanych odpowiedzi. Każdy ma odrębne `id`.
+
+```{r l04-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+kontrole <- data.frame(
+  id = 1:4, p = c(FALSE, FALSE, TRUE, TRUE), q = c(FALSE, TRUE, FALSE, TRUE)
+)
+DBI::dbWriteTable(con, "kontrole", kontrole, overwrite = TRUE)
+knitr::kable(kontrole)
+```
+
+## Zanim napiszesz kod
+
+1. W zdaniu „z ulgi korzysta się tylko wtedy, gdy ma się uprawnienie” co jest warunkiem koniecznym?
+2. Czy prawdziwa implikacja gwarantuje prawdziwość jej następnika? Podaj przykład.
+3. **Na papierze.** Dla kolejnych par z tabeli wypisz wartości $p\to q$ i wskaż naruszenie. Który przypadek odpowiada uprawnionej osobie z biletem pełnopłatnym?
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Kluczem w zadaniach 1–4 jest `id`. Oceny reguł i naruszeń zapisz jako wartości logiczne. Zachowaj nierozstrzygnięte wyniki, jeśli nie ma podstaw do decyzji.
+
+### 1. Odtworzenie przykładu — Kiedy wymaganie jest złamane?
+
+Dla każdego `id` oblicz `zgodna` dla reguły „jeżeli pasażer korzysta z ulgi, to ma uprawnienie” oraz `naruszenie`. Wyjaśnij różnicę między uprawnieniem a zgodnością kontroli. Nazwij warunek wystarczający przy założeniu zgodności.
+
+### 2. Zmiana założenia — Co zmienia odwrócenie strzałki?
+
+Przewidź, kogo zakwestionuje reguła „jeżeli pasażer ma uprawnienie, to korzysta z ulgi”. Zwróć tylko wiersze o różnych ocenach z kolumnami `id`, `pierwotna`, `odwrotna`. Czy porównanie samych liczb naruszeń wykryje zmianę?
+
+### Drugi zbiór danych do zadań 3–5
+
+Jeden wiersz to jedno zamówienie z dnia roboczego. `ekspres` oznacza wybór usługi ekspresowej, `do_16` zaksięgowanie płatności najpóźniej o 16.00, a `wyslano` nadanie tego samego dnia. Znamy obie pierwsze informacje. Brak potwierdzenia nadania (`NA` w R, `NULL` w SQL) oznacza, że nie wiemy, czy paczka wyszła tego dnia. Powtarzające się zestawy cech różnych zamówień liczymy oddzielnie.
+
+```{r l04-dane-drugie}
+zamowienia <- data.frame(
+  id = 1:9,
+  ekspres = c(TRUE, TRUE, FALSE, TRUE, TRUE, FALSE, TRUE, TRUE, FALSE),
+  do_16 = c(TRUE, TRUE, TRUE, FALSE, TRUE, FALSE, TRUE, TRUE, TRUE),
+  wyslano = c(TRUE, FALSE, TRUE, FALSE, NA, NA, TRUE, TRUE, FALSE)
+)
+DBI::dbWriteTable(con, "zamowienia", zamowienia, overwrite = TRUE)
+knitr::kable(zamowienia)
+```
+
+### 3. Samodzielne rozwiązanie — Czy sklep dotrzymał obietnicy?
+
+Sklep obiecuje „Jeśli klient wybierze ekspres i płatność wpłynie do 16.00 włącznie, nadamy paczkę tego samego dnia”. Zwróć `id`, `objete` (czy obietnica dotyczy zamówienia), `zgodne` (ocena implikacji), `naruszenie`. Porównaj dwa zamówienia bez potwierdzenia. Czy każde wymaga ustalenia daty nadania, by ocenić tę obietnicę?
+
+### 4. Analiza błędu — Czy brak potwierdzenia jest naruszeniem?
+
+Raport sklepu zamienia każdą nieznaną wartość `wyslano` na fałsz, po czym liczy naruszenia obietnicy. Wskaż wszystkie zamówienia, dla których zmienia to ocenę naruszenia. Zwróć `id`, `raport`, `naruszenie` (ocena bez podstawienia). Podaj kontrprzykład dla założenia raportu i zaproponuj poprawkę.
+
+### 5. Studium przypadku — Czy zapewnić klientów o terminowości?
+
+Kierownik chce ogłosić, że co najmniej 75% zamówień objętych obietnicą nadano na czas. W jednym wierszu zwróć `objete`, `terminowe`, `naruszenia`, `nieznane`, `min_pct`, `max_pct`. Dwie ostatnie kolumny to skrajne możliwe odsetki terminowych nadań wśród objętych. Uzasadnij decyzję o publikacji, podaj ograniczenia i dane potrzebne do rozstrzygnięcia. Wyjaśnij, dlaczego samo zliczenie prawdziwych implikacji nie wystarcza.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r l04-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie połącz L02 i S04. Spośród 12 kontroli dwie dotyczą ulg, obie osoby mają uprawnienie. Ile implikacji jest prawdziwych? Ile przypadków ma prawdziwą koniunkcję obu zdań? Jaki jest odsetek naruszeń wśród korzystających z ulg, a co z dniem bez takich osób?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Zobacz [operatory logiczne R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html), [braki i porównania w DuckDB](https://duckdb.org/docs/stable/sql/data_types/nulls) oraz [operatory logiczne DuckDB](https://duckdb.org/docs/stable/sql/expressions/logical_operators).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Uprawnienie jest konieczne do zgodnego z zasadą korzystania z ulgi.
+2. Nie. Przy bilecie pełnopłatnym i braku uprawnienia poprzednik i następnik są fałszywe, a implikacja prawdziwa.
+3. Kolejno 1, 1, 0, 1. Naruszenie to kontrola 3. Uprawniona osoba z pełną opłatą występuje w kontroli 2.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r l04-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Kiedy wymaganie jest złamane?
+
+Zgodność zapisujemy jako $\neg p\lor q$, a naruszenie jako $p\land\neg q$. W R operatory `!`, `|` i `&` sprawdzają każdy element kolumny. SQL ocenia te same warunki dla każdego wiersza.
+
+#### Rozwiązanie w SQL
+
+```{sql l04-sql-1, connection=con, output.var="sql1"}
+SELECT id, (NOT p) OR q AS zgodna, p AND (NOT q) AS naruszenie
+FROM kontrole ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l04-r-1}
+x <- kontrole[order(kontrole$id), ]
+r1 <- with(x, data.frame(id, zgodna = (!p) | q, naruszenie = p & (!q)))
+```
+
+#### Kontrola wyniku
+
+```{r l04-test-1}
+wzorzec1 <- data.frame(id = 1:4, zgodna = c(TRUE, TRUE, FALSE, TRUE),
+                       naruszenie = c(FALSE, FALSE, TRUE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Tylko kontrola 3 ujawnia ulgę bez uprawnienia. Kontrola 1 jest zgodna mimo braku uprawnienia, bo pasażer nie korzysta z ulgi. Jeśli zakładamy zgodność, skorzystanie z ulgi wystarcza do wywnioskowania uprawnienia. Gdy zgodność dopiero sprawdzamy, nie możemy jej zakładać.
+
+### 2. Co zmienia odwrócenie strzałki?
+
+W odwrotności zamieniamy miejscami poprzednik i następnik. W R korzystamy z własnego wyniku pierwotnej oceny i niezależnie wyznaczamy odwrotną. Tabele `x` i `r1` mają te same identyfikatory w tej samej kolejności, więc możemy zestawić oceny wiersz po wierszu.
+
+#### Rozwiązanie w SQL
+
+```{sql l04-sql-2, connection=con, output.var="sql2"}
+WITH oceny AS (
+  SELECT id, (NOT p) OR q AS pierwotna, (NOT q) OR p AS odwrotna
+  FROM kontrole
+)
+SELECT id, pierwotna, odwrotna FROM oceny
+WHERE pierwotna <> odwrotna ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l04-r-2}
+decyzje <- data.frame(id = x$id, pierwotna = r1$zgodna,
+                      odwrotna = (!x$q) | x$p)
+r2 <- subset(decyzje, pierwotna != odwrotna)
+r2 <- r2[order(r2$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l04-test-2}
+wzorzec2 <- data.frame(id = 2:3, pierwotna = c(TRUE, FALSE),
+                       odwrotna = c(FALSE, TRUE))
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Każda reguła wykrywa jedno naruszenie. Odwrotna kwestionuje kontrolę 2 i przepuszcza 3. Zgodność liczebności ukrywa zmianę obu decyzji. Cztery pary wyczerpują dziedzinę dwóch zdań dwuwartościowych.
+
+### 3. Czy sklep dotrzymał obietnicy?
+
+Poprzednikiem jest całe wyrażenie $p=e\land t$, gdzie $e$ oznacza ekspres, a $t$ terminową wpłatę. Następnik $q$ to nadanie tego dnia. Dla braku w $q$ obliczamy te same wyrażenia w logice operatorów SQL i R. Wynik `UNKNOWN` z SQL jest odczytywany w R jako `NA`. To brak rozstrzygnięcia poza dwiema wartościami klasycznymi.
+
+#### Rozwiązanie w SQL
+
+```{sql l04-sql-3, connection=con, output.var="sql3"}
+WITH warunki AS (
+  SELECT id, ekspres AND do_16 AS objete, wyslano
+  FROM zamowienia
+)
+SELECT id, objete, (NOT objete) OR wyslano AS zgodne,
+       objete AND (NOT wyslano) AS naruszenie
+FROM warunki ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l04-r-3}
+z <- zamowienia[order(zamowienia$id), ]
+objete <- z$ekspres & z$do_16
+r3 <- data.frame(id = z$id, objete = objete, zgodne = (!objete) | z$wyslano,
+                 naruszenie = objete & (!z$wyslano))
+```
+
+#### Kontrola wyniku
+
+```{r l04-test-3}
+wzorzec3 <- data.frame(
+  id = 1:9,
+  objete = c(TRUE, TRUE, FALSE, FALSE, TRUE, FALSE, TRUE, TRUE, FALSE),
+  zgodne = c(TRUE, FALSE, TRUE, TRUE, NA, TRUE, TRUE, TRUE, TRUE),
+  naruszenie = c(FALSE, TRUE, FALSE, FALSE, NA, FALSE, FALSE, FALSE, FALSE)
+)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** W zamówieniu 5 poprzednik jest prawdziwy. `FALSE OR UNKNOWN` daje `UNKNOWN`, a `FALSE | NA` daje `NA`. Nie znamy zgodności ani naruszenia. W zamówieniu 6 poprzednik jest fałszywy. `TRUE OR UNKNOWN` i `TRUE | NA` dają prawdę. Ta obietnica nie została tam złamana, choć nadal nie znamy daty nadania.
+
+### 4. Czy brak potwierdzenia jest naruszeniem?
+
+W SQL `COALESCE` wykonuje sporne podstawienie. `IS DISTINCT FROM` odróżnia brak od wartości znanej, podczas gdy zwykłe `<>` z brakiem daje `UNKNOWN` i wiersz przepada w `WHERE`. W R `raport` ma zawsze znaną wartość. Wystarczy więc wykryć brak w prawidłowej ocenie albo różnicę między dwiema znanymi wartościami. Gdy ocena jest nieznana, `TRUE | NA` daje `TRUE` i zachowuje kontrprzykład.
+
+#### Rozwiązanie w SQL
+
+```{sql l04-sql-4, connection=con, output.var="sql4"}
+WITH oceny AS (
+  SELECT id, (ekspres AND do_16) AND NOT COALESCE(wyslano, FALSE) AS raport,
+         (ekspres AND do_16) AND NOT wyslano AS naruszenie
+  FROM zamowienia
+)
+SELECT id, raport, naruszenie FROM oceny
+WHERE raport IS DISTINCT FROM naruszenie ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l04-r-4}
+raport <- objete & !replace(z$wyslano, is.na(z$wyslano), FALSE)
+naruszenie <- r3$naruszenie
+roznica <- is.na(naruszenie) | (raport != naruszenie)
+r4 <- data.frame(id = z$id, raport, naruszenie)[roznica, ]
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l04-test-4}
+wzorzec4 <- data.frame(id = 5L, raport = TRUE, naruszenie = NA)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Raport przypisuje naruszenie zamówieniu 5. Paczka mogła wyjść w terminie mimo awarii rejestru. W raporcie należy oddzielić potwierdzone naruszenia od zamówień wymagających wyjaśnienia. Brak przy zamówieniu 6 nie zmienia oceny, bo warunek obietnicy nie zaszedł.
+
+### 5. Czy zapewnić klientów o terminowości?
+
+Wybieramy zamówienia z prawdziwym poprzednikiem. W tej grupie następnik bezpośrednio rozstrzyga o terminowości, o ile jest znany. W R usuwamy braki tylko przy liczeniu potwierdzonych wyników. Zachowujemy je w mianowniku.
+
+#### Rozwiązanie w SQL
+
+```{sql l04-sql-5, connection=con, output.var="sql5"}
+WITH bilans AS (
+  SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE wyslano) AS tak,
+         COUNT(*) FILTER (WHERE NOT wyslano) AS nie,
+         COUNT(*) - COUNT(wyslano) AS brak
+  FROM zamowienia WHERE ekspres AND do_16
+)
+SELECT CAST(n AS INTEGER) AS objete, CAST(tak AS INTEGER) AS terminowe,
+       CAST(nie AS INTEGER) AS naruszenia, CAST(brak AS INTEGER) AS nieznane,
+       100.0 * tak / n AS min_pct, 100.0 * (tak + brak) / n AS max_pct
+FROM bilans
+```
+
+#### Rozwiązanie w R
+
+```{r l04-r-5}
+wyniki <- z$wyslano[objete]
+n <- length(wyniki)
+tak <- sum(wyniki, na.rm = TRUE)
+brak <- sum(is.na(wyniki))
+r5 <- data.frame(objete = n, terminowe = tak,
+                 naruszenia = sum(!wyniki, na.rm = TRUE), nieznane = brak,
+                 min_pct = 100 * tak / n, max_pct = 100 * (tak + brak) / n)
+```
+
+#### Kontrola wyniku
+
+```{r l04-test-5}
+wzorzec5 <- data.frame(objete = 5L, terminowe = 3L, naruszenia = 1L,
+                       nieznane = 1L, min_pct = 60, max_pct = 80)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** Na pięć objętych zamówień trzy wysłano w terminie, jedno po terminie lub wcale, a jedno wymaga sprawdzenia. Możliwe wyniki to 60% i 80%. Siedem prawdziwych implikacji wśród dziewięciu zamówień obejmuje cztery przypadki poza obietnicą. Iloraz 7/9 przekracza 75%, choć właściwy wynik może być poniżej celu.
+
+**Przykładowa rekomendacja.** Przed deklaracją sukcesu sprawdziłbym datę nadania zamówienia 5 u przewoźnika. Tylko terminowe nadanie da wymagane cztery sukcesy. Można już opublikować liczby potwierdzone z informacją o jednym braku. Nawet pełne dane z tego dnia nie gwarantują podobnego wyniku w następnym tygodniu.
+
+### Powtórka i samoocena
+
+Wszystkie 12 implikacji jest prawdziwych, ale tylko dwie osoby spełniają oba warunki. Wśród korzystających z ulgi mamy 0/2, czyli 0% naruszeń. W dniu bez takich osób mianownik wynosi zero i odsetek jest nieokreślony.
+
+**Kryteria samooceny.** Czy potrafisz wskazać poprzednik, następnik i kontrprzykład dla odwrotności? Czy wyjaśniasz różnicę między przypadkami 5 i 6? Czy raport rozdziela brak informacji, naruszenie i przypadek poza obietnicą oraz podaje warunek osiągnięcia celu?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r l04-samoocena}
+bledny <- r3
+bledny$naruszenie[5] <- TRUE
+stopifnot(isTRUE(sprawdz(sql3, wzorzec3)), !isTRUE(sprawdz(bledny, wzorzec3)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r l04-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

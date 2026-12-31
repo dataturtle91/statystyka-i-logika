@@ -1,0 +1,340 @@
+---
+title: "S07. Wariancja i odchylenie standardowe"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/wariancja-i-odchylenie-standardowe.md)
+
+**Cel.** Porównaj stabilność dwóch tras, uzgodnij jednostki i mianowniki, a następnie wybierz punkt pakowania przy niepełnych pomiarach.
+
+## Dane
+
+Wiersz to czas jednego kursu w minutach. Rejestr obejmuje cały poranek na każdej trasie. Identyfikatory są unikalne, a wszystkie czasy znane.
+
+```{r s07-dane, message=FALSE}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+kursy <- data.frame(
+  id = 1:6, trasa = rep(c("A", "B"), each = 3),
+  minuty = c(18, 20, 22, 14, 20, 26)
+)
+DBI::dbWriteTable(con, "kursy", kursy, overwrite = TRUE)
+knitr::kable(kursy)
+```
+
+## Zanim napiszesz kod
+
+1. Dlaczego suma różnic względem średniej nie mierzy rozrzutu?
+2. Kiedy w mianowniku stosujesz liczbę znanych pomiarów pomniejszoną o jeden?
+3. **Na papierze.** Policz średnie, sumy kwadratów odchyleń, wariancje i odchylenia standardowe obu tras dla całego poranka.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R na tych samych danych. Najpierw zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Tabele uporządkuj rosnąco według wskazanego klucza. Kluczem w zadaniach 1–2 jest `trasa`, w zadaniach 3–5 `punkt`. Używaj niezaokrąglonych wartości. Odchylenie standardowe oznaczamy w nazwach kolumn przez `sd`.
+
+### 1. Odtworzenie przykładu — Którą trasą na przesiadkę?
+
+Dla każdej trasy podaj `trasa`, `srednia`, `wariancja`, `sd`, `w_limicie` (liczba kursów trwających najwyżej 23 minuty). Opisz cały poranek. Czy równość średnich wystarcza do wyboru?
+
+### 2. Zmiana założenia — Co zmienia zegar pokazujący sekundy?
+
+Przewidź osobno mnożnik dla wariancji i dla odchylenia. Przelicz pomiary na sekundy i podaj `trasa`, `wariancja_s2`, `sd_s`. Sprawdź przewidywanie względem pierwszej tabeli. Czy zmieni się ranking?
+
+### Drugi zbiór danych do zadań 3–5
+
+Wiersz opisuje pakowanie jednej paczki. To próbka z dwóch punktów, po cztery paczki w każdym. Czas pakowania mierzono w minutach. Powtarzające się czasy dotyczą innych paczek. Brak czasu jednej z nich (`NA` w R, `NULL` w SQL) pomijaj w miarach rozrzutu, ale uwzględnij w bilansie paczek.
+
+```{r s07-dane-drugie}
+paczki <- data.frame(
+  id = 1:8, punkt = rep(c("A", "B"), each = 4),
+  minuty = c(8, 8, 12, 12, 9, 9, 12, NA_real_)
+)
+DBI::dbWriteTable(con, "paczki", paczki, overwrite = TRUE)
+knitr::kable(paczki)
+```
+
+### 3. Samodzielne rozwiązanie — Który punkt ma mniejszy rozrzut?
+
+Przygotuj dla każdego punktu `punkt`, `znane`, `srednia`, `wariancja_proby`, `sd_proby`. Oszacuj zmienność na podstawie znanych czasów jako próby. Wskaż warunek potrzebny do przeniesienia wniosku na pozostałe paczki.
+
+### 4. Analiza błędu — Czy dwa programy dały sprzeczne wyniki?
+
+Raport podaje wariancję A równą 4 min². Analityk otrzymał około 5,33 min² i zgłosił błąd programu. Dla każdego punktu pokaż `punkt`, `suma_kwadratow`, `przez_n`, `przez_n_minus_1`. Podaj kontrprzykład dla tezy, że różnica musi oznaczać błąd, i popraw podpisy raportu.
+
+### 5. Studium przypadku — Komu powierzyć pilne paczki?
+
+Celem jest pakowanie w najwyżej 11 minut. Dla każdego punktu podaj `punkt`, `wszystkie`, `na_czas` (potwierdzone), `braki`, `min_pct`, `max_pct`. Dwie ostatnie kolumny to skrajne możliwe odsetki terminowych paczek. Połącz wynik z rozrzutem z zadania 3. Zaproponuj decyzję, wskaż ryzyko oraz dane potrzebne przed stałą zmianą.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Dla kolejnych zadań zmień numer w nazwach wyników. Zachowaj obie tabele do sprawdzenia.
+
+```{r s07-proby}
+# Moje przewidywanie
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wniosek i jego ograniczenia
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do S03. W grupie zapisano 10 minut i dwa braki. Jakie są wariancja opisowa znanych czasów i wariancja z próby? Czy można mówić o stałym czasie pakowania?
+
+### Źródła i dokumentacja
+
+Oba zbiory są fikcyjne i powstają w tym notebooku. Mianownik używany w R opisuje [dokumentacja wariancji](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/cor.html). Zobacz też [funkcje agregujące DuckDB](https://duckdb.org/docs/stable/sql/functions/aggregates).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Dodatnie i ujemne odchylenia od średniej sumują się do zera.
+2. Przy obliczaniu wariancji z próby względem jej własnej średniej, gdy mamy przynajmniej dwa znane pomiary.
+3. Średnie to 20 minut. Dla A suma kwadratów to 8 min², wariancja 8/3 min² i odchylenie około 1,63 min. Dla B odpowiednio 72 min², 24 min² i około 4,90 min.
+
+### Jak sprawdzamy wyniki
+
+W każdym zadaniu porównujemy całe tabele, w tym kolejność, nazwy kolumn, powtórzenia i położenie braków. Pomijamy techniczne nazwy wierszy w R. Liczby całkowite i zmiennoprzecinkowe o tej samej wartości traktujemy jednakowo. Kolumny logiczne muszą pozostać logiczne. Wzorce wynikają z ręcznego przeliczenia danych.
+
+```{r s07-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Którą trasą na przesiadkę?
+
+Funkcje DuckDB z końcówką `_POP` dzielą sumę kwadratów przez liczbę czasów. W R liczymy tę średnią kwadratów wprost. Dla każdej trasy zliczamy też sukcesy względem limitu.
+
+#### Rozwiązanie w SQL
+
+```{sql s07-sql-1, connection=con, output.var="sql1"}
+SELECT trasa, AVG(minuty) AS srednia, VAR_POP(minuty) AS wariancja,
+       STDDEV_POP(minuty) AS sd,
+       CAST(COUNT(*) FILTER (WHERE minuty <= 23) AS INTEGER) AS w_limicie
+FROM kursy GROUP BY trasa ORDER BY trasa
+```
+
+#### Rozwiązanie w R
+
+```{r s07-r-1}
+trasy <- split(kursy$minuty, kursy$trasa)
+var_pop <- function(x) mean((x - mean(x))^2)
+r1 <- do.call(rbind, lapply(sort(names(trasy)), function(t) {
+  x <- trasy[[t]]
+  data.frame(trasa = t, srednia = mean(x), wariancja = var_pop(x),
+             sd = sqrt(var_pop(x)), w_limicie = sum(x <= 23))
+}))
+```
+
+#### Kontrola wyniku
+
+```{r s07-test-1}
+wzorzec1 <- data.frame(trasa = c("A", "B"), srednia = c(20, 20),
+                       wariancja = c(8 / 3, 24), sd = sqrt(c(8 / 3, 24)),
+                       w_limicie = c(3L, 2L))
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Obie średnie to 20 minut. Trasa A ma trzykrotnie mniejsze odchylenie i trzy kursy w limicie wobec dwóch na B. Nie znamy ryzyka dla innych poranków.
+
+### 2. Co zmienia zegar pokazujący sekundy?
+
+Przeliczamy poszczególne pomiary przed agregacją. W R sprawdzamy dodatkowo oba mnożniki na wynikach uporządkowanych według trasy.
+
+#### Rozwiązanie w SQL
+
+```{sql s07-sql-2, connection=con, output.var="sql2"}
+SELECT trasa, VAR_POP(60 * minuty) AS wariancja_s2,
+       STDDEV_POP(60 * minuty) AS sd_s
+FROM kursy GROUP BY trasa ORDER BY trasa
+```
+
+#### Rozwiązanie w R
+
+```{r s07-r-2}
+r2 <- do.call(rbind, lapply(sort(names(trasy)), function(t) {
+  sekundy <- 60 * trasy[[t]]
+  v <- var_pop(sekundy)
+  data.frame(trasa = t, wariancja_s2 = v, sd_s = sqrt(v))
+}))
+stopifnot(isTRUE(all.equal(r2$wariancja_s2, 3600 * r1$wariancja)),
+          isTRUE(all.equal(r2$sd_s, 60 * r1$sd)))
+```
+
+#### Kontrola wyniku
+
+```{r s07-test-2}
+wzorzec2 <- data.frame(trasa = c("A", "B"), wariancja_s2 = c(9600, 86400),
+                       sd_s = c(sqrt(9600), sqrt(86400)))
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Wariancja w sekundach kwadratowych jest 3600 razy większa liczbowo, odchylenie w sekundach 60 razy większe. Kolejność tras pozostaje ta sama. Porównanie 9600 s² z 24 min² bez przeliczenia byłoby mylące.
+
+### 3. Który punkt ma mniejszy rozrzut?
+
+Agregaty `_SAMP` w SQL i funkcje `var()` oraz `sd()` w R stosują mianownik pomniejszony o jeden. Grupę z brakiem opisujemy na podstawie trzech czasów.
+
+#### Rozwiązanie w SQL
+
+```{sql s07-sql-3, connection=con, output.var="sql3"}
+SELECT punkt, CAST(COUNT(minuty) AS INTEGER) AS znane,
+       AVG(minuty) AS srednia, VAR_SAMP(minuty) AS wariancja_proby,
+       STDDEV_SAMP(minuty) AS sd_proby
+FROM paczki GROUP BY punkt ORDER BY punkt
+```
+
+#### Rozwiązanie w R
+
+```{r s07-r-3}
+grupy <- split(paczki$minuty, paczki$punkt)
+punkty <- sort(names(grupy))
+r3 <- do.call(rbind, lapply(punkty, function(p) {
+  x <- grupy[[p]]
+  x <- x[!is.na(x)]
+  data.frame(punkt = p, znane = length(x), srednia = mean(x),
+             wariancja_proby = var(x), sd_proby = sd(x))
+}))
+```
+
+#### Kontrola wyniku
+
+```{r s07-test-3}
+wzorzec3 <- data.frame(punkt = c("A", "B"), znane = c(4L, 3L), srednia = c(10, 10),
+                       wariancja_proby = c(16 / 3, 3), sd_proby = sqrt(c(16 / 3, 3)))
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** Punkt B ma mniejsze odchylenie wśród znanych czasów. Do uogólnienia potrzebne byłyby porównywalne, reprezentatywne próbki. Gdyby brak powstał podczas wyjątkowo długiego pakowania, ocena B mogłaby się zmienić.
+
+### 4. Czy dwa programy dały sprzeczne wyniki?
+
+Najpierw wyznaczamy średnią dla grupy, potem sumujemy kwadraty różnic. W SQL średnia okienkowa pozostawia po jednym wierszu na pomiar. Dla grupy z mniej niż dwoma czasami `NULLIF` zabezpiecza przed dzieleniem przez zero przy wariancji z próby.
+
+#### Rozwiązanie w SQL
+
+```{sql s07-sql-4, connection=con, output.var="sql4"}
+WITH odchylenia AS (
+  SELECT punkt, minuty - AVG(minuty) OVER (PARTITION BY punkt) AS roznica
+  FROM paczki WHERE minuty IS NOT NULL
+)
+SELECT punkt, SUM(roznica * roznica) AS suma_kwadratow,
+       SUM(roznica * roznica) / COUNT(*) AS przez_n,
+       SUM(roznica * roznica) / NULLIF(COUNT(*) - 1, 0) AS przez_n_minus_1
+FROM odchylenia GROUP BY punkt ORDER BY punkt
+```
+
+#### Rozwiązanie w R
+
+```{r s07-r-4}
+r4 <- do.call(rbind, lapply(punkty, function(p) {
+  x <- grupy[[p]]
+  x <- x[!is.na(x)]
+  ss <- sum((x - mean(x))^2)
+  data.frame(punkt = p, suma_kwadratow = ss, przez_n = var_pop(x),
+             przez_n_minus_1 = var(x))
+}))
+```
+
+#### Kontrola wyniku
+
+```{r s07-test-4}
+wzorzec4 <- data.frame(punkt = c("A", "B"), suma_kwadratow = c(16, 6),
+                       przez_n = c(4, 2), przez_n_minus_1 = c(16 / 3, 3))
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 2)
+```
+
+**Wniosek.** W A ta sama suma 16 daje 4 po podzieleniu przez 4 i około 5,33 po podzieleniu przez 3. Podpisy powinny wskazywać „wariancja opisowa zmierzonych czasów” i „wariancja z próby”. Obie wartości są zgodne z danymi. W B liczba znanych czasów to 3, choć paczek było 4.
+
+### 5. Komu powierzyć pilne paczki?
+
+W mianowniku zostają wszystkie paczki. Dolna granica obejmuje potwierdzone sukcesy, górna dodaje do nich każdy brak. Dopiero te liczby pozwalają ocenić próg 11 minut.
+
+#### Rozwiązanie w SQL
+
+```{sql s07-sql-5, connection=con, output.var="sql5"}
+WITH bilans AS (
+  SELECT punkt, COUNT(*) AS n, COUNT(*) - COUNT(minuty) AS k,
+         COUNT(*) FILTER (WHERE minuty <= 11) AS tak
+  FROM paczki GROUP BY punkt
+)
+SELECT punkt, CAST(n AS INTEGER) AS wszystkie, CAST(tak AS INTEGER) AS na_czas,
+       CAST(k AS INTEGER) AS braki,
+       100.0 * tak / n AS min_pct, 100.0 * (tak + k) / n AS max_pct
+FROM bilans ORDER BY punkt
+```
+
+#### Rozwiązanie w R
+
+```{r s07-r-5}
+r5 <- do.call(rbind, lapply(punkty, function(p) {
+  x <- grupy[[p]]
+  n <- length(x)
+  tak <- sum(x <= 11, na.rm = TRUE)
+  k <- sum(is.na(x))
+  data.frame(punkt = p, wszystkie = n, na_czas = tak, braki = k,
+             min_pct = 100 * tak / n, max_pct = 100 * (tak + k) / n)
+}))
+```
+
+#### Kontrola wyniku
+
+```{r s07-test-5}
+wzorzec5 <- data.frame(punkt = c("A", "B"), wszystkie = c(4L, 4L),
+                       na_czas = c(2L, 2L), braki = c(0L, 1L),
+                       min_pct = c(50, 50), max_pct = c(50, 75))
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 2)
+```
+
+**Wynik obliczeń.** A ma 50% terminowych paczek. B ma 50% lub 75%, zależnie od czasu paczki 8. Mniejsze odchylenie w B nie gwarantuje przewagi w liczbie terminowych paczek.
+
+**Przykładowa rekomendacja.** Przy podobnym obciążeniu wybrałbym B do krótkiej próby na porównywalnych paczkach. Można też zachować dotychczasowy podział, dopóki nie znamy czasu paczki 8. Przed stałą zmianą sprawdziłbym wielkość paczek, liczbę osób na zmianie i wyniki z kilku dni.
+
+### Powtórka i samoocena
+
+Jeden znany czas jest równy własnej średniej, więc wariancja opisowa wynosi 0 min². Wariancja z próby jest nieokreślona przy mianowniku 0. Dwa brakujące czasy mogą się różnić.
+
+**Kryteria samooceny.** Czy podajesz właściwe jednostki i liczbę znanych obserwacji w każdym mianowniku? Czy oceniasz terminowość osobno od rozrzutu i potrafisz wskazać sytuację, w której punkty remisują?
+
+### Sprawdzenie własnej tabeli
+
+Po uruchomieniu rozwiązań porównaj swoje tabele z odpowiednim wzorcem. Odkomentuj dwie ostatnie linie lub wykonaj je w konsoli. Funkcja zwraca `TRUE` przy zgodności albo opis różnic. Poniżej sprawdzamy też, że wykrywa błąd w kopii wyniku.
+
+```{r s07-samoocena}
+bledny <- r4
+bledny$przez_n <- bledny$przez_n_minus_1
+stopifnot(isTRUE(sprawdz(sql4, wzorzec4)), !isTRUE(sprawdz(bledny, wzorzec4)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s07-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```
