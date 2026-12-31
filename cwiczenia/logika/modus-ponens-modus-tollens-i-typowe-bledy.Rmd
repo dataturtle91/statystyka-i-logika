@@ -1,0 +1,330 @@
+---
+title: "L08. Modus ponens, modus tollens i typowe błędy"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/logika/modus-ponens-modus-tollens-i-typowe-bledy.md)
+
+**Cel.** Porównaj cztery schematy wnioskowania na pełnej tabeli prawdy. Oceń, czy sklep może rozpoznawać abonentów na podstawie kosztu dostawy.
+
+## Dane
+
+`p` oznacza uczestnictwo w warsztacie, `q` otrzymanie identyfikatora. `TRUE` to prawda, `FALSE` to fałsz. Każdy wiersz to inne wartościowanie. Obowiązuje reguła „jeśli uczestniczy, to otrzymał identyfikator”.
+
+```{r l08-dane}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+przypadki <- data.frame(id = 1:4, p = c(FALSE, FALSE, TRUE, TRUE),
+                       q = c(FALSE, TRUE, FALSE, TRUE))
+stopifnot(!anyNA(przypadki))
+DBI::dbWriteTable(con, "przypadki", przypadki, overwrite = TRUE)
+knitr::kable(przypadki, row.names = FALSE)
+```
+
+## Zanim napiszesz kod
+
+1. Którą część implikacji $p\to q$ potwierdzamy w modus ponens, a której zaprzeczamy w modus tollens?
+2. Kiedy sama implikacja jest fałszywa?
+3. **Na papierze.** Wykreśl wiersz łamiący regułę. Dla każdej dodatkowej przesłanki $p$, $\neg q$, $q$, $\neg p$ wypisz numery pozostałych zgodnych wierszy. Sprawdź, co wiadomo o drugim zdaniu.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Przed obliczeniami zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. W zadaniach 1–4 zachowaj rosnącą kolejność `id` i logiczne typy ocen. Zadanie 5 wymaga jednego wiersza liczebności.
+
+### 1. Odtworzenie przykładu — Które schematy mają kontrprzykład?
+
+Dla każdego `id` zwróć cztery flagi kontrprzykładów. `mp` dotyczy przejścia od $p$ do $q$, `mt` od $\neg q$ do $\neg p$, `pn` od $q$ do $p$, a `zp` od $\neg p$ do $\neg q$. W każdym schemacie pierwszą przesłanką jest $p\to q$. Wartość `TRUE` oznacza prawdziwe obie przesłanki i fałszywy wniosek. Nazwij reguły i błędy.
+
+### 2. Zmiana założenia — Co zmienia wyłączność identyfikatora?
+
+Załóż dodatkowo, że identyfikator otrzymują wyłącznie uczestnicy. Przewidź, które wiersze pozostaną dopuszczalne. Zwróć `id`, `obie` (obie reguły są spełnione) i flagi `pn`, `zp` z zadania 1 przy obu regułach jako wspólnym założeniu. Czy poprzednie błędy stały się poprawnymi regułami dla każdej implikacji?
+
+### Drugi zbiór danych do zadań 3–5
+
+Jeden wiersz to jedno z sześciu zrealizowanych zamówień. `abonament` oznacza aktywny abonament w chwili zakupu, `gratis` dostawę bez opłaty. Regulamin obiecuje darmową dostawę każdemu abonentowi. Sklep ma też okazjonalne promocje. Oceniaj zapisy w tabeli, dopuszczając możliwość naruszenia obietnicy. Powtórzone układy faktów dotyczą różnych zamówień.
+
+```{r l08-dane-drugie}
+zamowienia <- data.frame(
+  id = 1:6,
+  abonament = c(FALSE, FALSE, TRUE, TRUE, FALSE, TRUE),
+  gratis = c(FALSE, TRUE, TRUE, TRUE, TRUE, FALSE)
+)
+stopifnot(!anyNA(zamowienia))
+DBI::dbWriteTable(con, "zamowienia", zamowienia, overwrite = TRUE)
+knitr::kable(zamowienia, row.names = FALSE)
+```
+
+### 3. Samodzielne rozwiązanie — Czy sklep dotrzymał obietnicy?
+
+Dla każdego zamówienia podaj `id` i `naruszenie`. W kolumnach `mp_start` i `mt_start` wskaż, gdzie można zastosować odpowiednio modus ponens i modus tollens do obietnicy sklepu. Wymagaj spełnienia obu przesłanek w zapisie. Wskaż wnioski i wyjaśnij każdy konflikt.
+
+### 4. Analiza błędu — Jak promocja psuje raport?
+
+Raport mówi „każdy odbiorca bezpłatnej dostawy ma abonament, a klient bez abonamentu zawsze płaci za dostawę”. Znajdź wśród zamówień zgodnych z obietnicą kontrprzykłady do co najmniej jednej części. Podaj `id` oraz flagi błędu `pn` i `zp`. Nazwij oba błędy i zaproponuj poprawione zdanie.
+
+### 5. Studium przypadku — Czy koszt dostawy może zastąpić rejestr?
+
+Sklep chce przyznawać korzyści abonenta wszystkim i tylko tym, którzy nie płacili za dostawę. Dla wszystkich zamówień uznaj zapis abonamentu za punkt odniesienia. Podaj `trafne` (zgodne decyzje), `nadane_nieslusznie`, `pominiete` (pominięte uprawnienia) oraz `naruszenia` obietnicy. Czy wdrożyć taką regułę? Oceń skutki obu pomyłek i wskaż, co trzeba sprawdzić przed decyzją.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmień numer w nazwach dla kolejnych zadań. Zachowaj wyniki z obu języków.
+
+```{r l08-proby}
+# Przewiduję, że ...
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wynik oznacza ...
+# Do zmiany wniosku wystarczyłoby ...
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do L07. Dla reguły „jeżeli paczka jest ekspresowa, ma etykietę” rozstrzygnij dwa przypadki. Pierwsza paczka na pewno nie ma etykiety, druga na pewno ją ma. Co wynika o trybie każdej przesyłki, jeśli reguła jest prawdziwa? Podaj kontrprzykład do zbyt mocnego wniosku.
+
+### Źródła i dokumentacja
+
+Przykłady są fikcyjne. Dane powstają w notebooku. Zobacz [operatory logiczne DuckDB](https://duckdb.org/docs/current/sql/expressions/logical_operators) i [wektorowe operatory logiczne R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. W modus ponens potwierdzamy poprzednik. W modus tollens zaprzeczamy następnikowi.
+2. Implikacja jest fałszywa wyłącznie dla prawdziwego poprzednika i fałszywego następnika, czyli w wierszu 3.
+3. Dla $p$ zostaje 4, więc $q$ jest prawdziwe. Dla $\neg q$ zostaje 1, więc $p$ jest fałszywe. Dla $q$ zostają 2 i 4, a dla $\neg p$ zostają 1 i 2. W dwóch ostatnich sytuacjach wartość drugiego zdania nie jest przesądzona.
+
+### Jak sprawdzamy wyniki
+
+Porównujemy całe tabele, w tym kolejność, nazwy kolumn i powtórzenia. Pomijamy techniczne nazwy wierszy. Dopuszczamy równoważne liczby całkowite i zmiennoprzecinkowe oraz tolerancję $10^{-8}$. Warunki pozostają logiczne. Wszystkie dane są kompletne. Bloki danych zatrzymają wykonanie przy `NA`, więc do SQL nie trafi `NULL`. Wzorce wynikają z ręcznego liczenia.
+
+```{r l08-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Które schematy mają kontrprzykład?
+
+W SQL przy każdej fladze wymagamy prawdziwej reguły, dodatkowego faktu i zaprzeczenia wniosku. W R funkcja `kontra` przyjmuje te trzy elementy, sama neguje wniosek. Na przykład w modus tollens fałsz $\neg p$ oznacza $p$.
+
+#### Rozwiązanie w SQL
+
+```{sql l08-sql-1, connection=con, output.var="sql1"}
+WITH oceny AS (
+  SELECT *, (NOT p OR q) AS regula FROM przypadki
+)
+SELECT id, regula AND p AND NOT q AS mp,
+       regula AND NOT q AND p AS mt,
+       regula AND q AND NOT p AS pn,
+       regula AND NOT p AND q AS zp
+FROM oceny ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l08-r-1}
+x <- przypadki[order(przypadki$id), ]
+stopifnot(nrow(unique(x[c("p", "q")])) == 4L)
+kontra <- function(regula, fakt, wniosek) regula & fakt & !wniosek
+reg <- !x$p | x$q
+r1 <- data.frame(id = x$id, mp = kontra(reg, x$p, x$q),
+                 mt = kontra(reg, !x$q, !x$p),
+                 pn = kontra(reg, x$q, x$p),
+                 zp = kontra(reg, !x$p, !x$q))
+```
+
+#### Kontrola wyniku
+
+```{r l08-test-1}
+wzorzec1 <- data.frame(id = 1:4, mp = FALSE, mt = FALSE,
+                       pn = c(FALSE, TRUE, FALSE, FALSE),
+                       zp = c(FALSE, TRUE, FALSE, FALSE))
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Modus ponens i modus tollens nie mają kontrprzykładu w żadnym z czterech możliwych wierszy. Wiersz 2 obala potwierdzanie następnika i zaprzeczanie poprzednikowi. Wiersz 3 łamie pierwszą przesłankę, więc nie obala żadnego schematu.
+
+### 2. Co zmienia wyłączność identyfikatora?
+
+SQL sprawdza obie implikacje. W R używamy równoważności, która dla dwóch wartości logicznych jest równością. Zmieniamy wyłącznie wspólne założenie.
+
+#### Rozwiązanie w SQL
+
+```{sql l08-sql-2, connection=con, output.var="sql2"}
+WITH oceny AS (
+  SELECT *, (NOT p OR q) AND (NOT q OR p) AS obie FROM przypadki
+)
+SELECT id, obie, obie AND q AND NOT p AS pn,
+       obie AND NOT p AND q AS zp
+FROM oceny ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l08-r-2}
+obie <- x$p == x$q
+r2 <- data.frame(id = x$id, obie,
+                 pn = kontra(obie, x$q, x$p),
+                 zp = kontra(obie, !x$p, !x$q))
+```
+
+#### Kontrola wyniku
+
+```{r l08-test-2}
+wzorzec2 <- data.frame(id = 1:4, obie = c(TRUE, FALSE, FALSE, TRUE),
+                       pn = FALSE, zp = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Zostają wiersze 1 i 4. Dodatkowa implikacja wykluczyła wiersz 2. Teraz oba wnioski da się uzasadnić przez modus ponens i modus tollens zastosowane do odwrotnej reguły. Pierwotna implikacja sama nadal nie wystarcza.
+
+### 3. Czy sklep dotrzymał obietnicy?
+
+Wyodrębniamy wiersze z fałszywą implikacją. W pozostałych sprawdzamy, czy zachodzi dodatkowa przesłanka danej reguły.
+
+#### Rozwiązanie w SQL
+
+```{sql l08-sql-3, connection=con, output.var="sql3"}
+WITH test AS (
+  SELECT *, abonament AND NOT gratis AS naruszenie FROM zamowienia
+)
+SELECT id, naruszenie, NOT naruszenie AND abonament AS mp_start,
+       NOT naruszenie AND NOT gratis AS mt_start
+FROM test ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l08-r-3}
+z <- zamowienia[order(zamowienia$id), ]
+a <- z$abonament
+g <- z$gratis
+zgoda <- !a | g
+r3 <- data.frame(id = z$id, naruszenie = !zgoda,
+                 mp_start = zgoda & a, mt_start = zgoda & !g)
+```
+
+#### Kontrola wyniku
+
+```{r l08-test-3}
+wzorzec3 <- data.frame(id = 1:6, naruszenie = 1:6 == 6,
+                       mp_start = 1:6 %in% c(3, 4), mt_start = 1:6 == 1)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** W zamówieniach 3 i 4 abonament wraz z regułą pozwala stwierdzić darmową dostawę. W zamówieniu 1 płatna dostawa wraz z regułą wyklucza abonament. Zamówienie 6 narusza obietnicę według zapisów. Przyczyny tego konfliktu nie znamy.
+
+### 4. Jak promocja psuje raport?
+
+Pierwszy błąd wykorzystuje darmową dostawę jako dowód abonamentu. Drugi wykorzystuje brak abonamentu jako dowód opłaty. W obu przypadkach szukamy jawnie fałszywego wniosku.
+
+#### Rozwiązanie w SQL
+
+```{sql l08-sql-4, connection=con, output.var="sql4"}
+WITH oceny AS (
+  SELECT id, gratis AND NOT abonament AS pn,
+         NOT abonament AND gratis AS zp
+  FROM zamowienia WHERE NOT abonament OR gratis
+)
+SELECT * FROM oceny WHERE pn OR zp ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r l08-r-4}
+oceny <- data.frame(id = z$id, pn = kontra(zgoda, g, a),
+                    zp = kontra(zgoda, !a, !g))
+r4 <- oceny[oceny$pn | oceny$zp, ]
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r l08-test-4}
+wzorzec4 <- data.frame(id = c(2, 5), pn = TRUE, zp = TRUE)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Zamówienia 2 i 5 obalają oba wnioski. To potwierdzanie następnika i zaprzeczanie poprzednikowi. Poprawny opis brzmi „abonament uprawnia do darmowej dostawy, którą można uzyskać także bez abonamentu”. Promocja to możliwe wyjaśnienie, ale w tabeli nie ma jej oznaczenia.
+
+### 5. Czy koszt dostawy może zastąpić rejestr?
+
+Porównujemy decyzję opartą na dostawie z faktycznym statusem w każdym wierszu. Naruszenia regulaminu liczymy oddzielnie. Mogą pokrywać się z błędami decyzji.
+
+#### Rozwiązanie w SQL
+
+```{sql l08-sql-5, connection=con, output.var="sql5"}
+SELECT COUNT(*) FILTER (WHERE gratis = abonament)::INTEGER AS trafne,
+       COUNT(*) FILTER (WHERE gratis AND NOT abonament)::INTEGER AS nadane_nieslusznie,
+       COUNT(*) FILTER (WHERE NOT gratis AND abonament)::INTEGER AS pominiete,
+       COUNT(*) FILTER (WHERE NOT (NOT abonament OR gratis))::INTEGER AS naruszenia
+FROM zamowienia
+```
+
+#### Rozwiązanie w R
+
+```{r l08-r-5}
+r5 <- data.frame(trafne = sum(a == g), nadane_nieslusznie = sum(g & !a),
+                 pominiete = sum(!g & a), naruszenia = sum(!zgoda))
+stopifnot(sum(r5[1:3]) == nrow(z))
+```
+
+#### Kontrola wyniku
+
+```{r l08-test-5}
+wzorzec5 <- data.frame(trafne = 3, nadane_nieslusznie = 2,
+                       pominiete = 1, naruszenia = 1)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 4)
+```
+
+**Wynik obliczeń.** Trzy decyzje są trafne. Przy zamówieniach 2 i 5 sklep przyznałby nienależne korzyści. Przy zamówieniu 6 pominąłby uprawnienie. To samo zamówienie narusza obietnicę, więc nie doliczamy czwartego błędu.
+
+**Przykładowa rekomendacja.** Zachowałbym rejestr abonamentów. Koszt dostawy może służyć do wykrywania rozbieżności. Sprawdziłbym daty aktywacji, naliczone opłaty i kody promocji, zanim sklep odmówi komuś korzyści. Nieuprawnione nadanie zwiększa koszt, a pominięcie może prowadzić do reklamacji. Sześć zamówień wystarcza do pokazania błędów, lecz nie pozwala wiarygodnie przewidzieć ich skali.
+
+### Powtórka i samoocena
+
+Pierwsza paczka nie jest ekspresowa, co wynika przez modus tollens. Druga może być ekspresowa albo zwykła. Zwykła paczka z etykietą spełnia regułę i obala wniosek o koniecznym trybie ekspresowym.
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Rozróżnij naruszenie obietnicy i wnioskowanie w odwrotnym kierunku. Wymień oba skutki pomyłek i wskaż źródło potwierdzenia statusu. Dopuszczalny jest też plan ręcznej kontroli, jeśli określisz, które zamówienia obejmie i dlaczego.
+
+### Sprawdzenie własnej tabeli
+
+Po wykonaniu rozwiązań uruchom w konsoli dwie ostatnie linie bez znaku `#`. Podstaw numer swojego zadania. Wynik `TRUE` oznacza zgodność. W przeciwnym razie odczytaj opis różnic. Poniższy test sprawdza poprawną odpowiedź i kopię z nadmiarowym wierszem.
+
+```{r l08-samoocena}
+bledny <- rbind(r1, r1[1, , drop = FALSE])
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r l08-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

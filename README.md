@@ -17,6 +17,13 @@ Jak policzyć pasażerów, gdy jedna osoba jedzie kilka razy? Kiedy słowo „lu
 | S07. Wariancja i odchylenie standardowe | [Teoria](teoria/statystyka/wariancja-i-odchylenie-standardowe.md) | [Ćwiczenia](cwiczenia/statystyka/wariancja-i-odchylenie-standardowe.Rmd) |
 | S08. Kształt rozkładu i histogram | [Teoria](teoria/statystyka/ksztalt-rozkladu-i-histogram.md) | [Ćwiczenia](cwiczenia/statystyka/ksztalt-rozkladu-i-histogram.Rmd) |
 
+### Prawdopodobieństwo
+
+| Temat | Lekcja | Notebook |
+| --- | --- | --- |
+| S09. Przestrzeń wyników i działania na zdarzeniach | [Teoria](teoria/statystyka/przestrzen-wynikow-i-dzialania-na-zdarzeniach.md) | [Ćwiczenia](cwiczenia/statystyka/przestrzen-wynikow-i-dzialania-na-zdarzeniach.Rmd) |
+| S10. Zliczanie wyników i kombinatoryka | [Teoria](teoria/statystyka/zliczanie-wynikow-i-kombinatoryka.md) | [Ćwiczenia](cwiczenia/statystyka/zliczanie-wynikow-i-kombinatoryka.Rmd) |
+
 ## Logika
 
 ### Rachunek zdań
@@ -29,6 +36,13 @@ Jak policzyć pasażerów, gdy jedna osoba jedzie kilka razy? Kiedy słowo „lu
 | L04. Implikacja oraz warunki konieczne i wystarczające | [Teoria](teoria/logika/implikacja-oraz-warunki-konieczne-i-wystarczajace.md) | [Ćwiczenia](cwiczenia/logika/implikacja-oraz-warunki-konieczne-i-wystarczajace.Rmd) |
 | L05. Równoważność, tautologia i sprzeczność | [Teoria](teoria/logika/rownowaznosc-tautologia-i-sprzecznosc.md) | [Ćwiczenia](cwiczenia/logika/rownowaznosc-tautologia-i-sprzecznosc.Rmd) |
 | L06. Prawa de Morgana i upraszczanie warunków | [Teoria](teoria/logika/prawa-de-morgana-i-upraszczanie-warunkow.md) | [Ćwiczenia](cwiczenia/logika/prawa-de-morgana-i-upraszczanie-warunkow.Rmd) |
+
+### Poprawne wnioskowanie
+
+| Temat | Lekcja | Notebook |
+| --- | --- | --- |
+| L07. Przesłanki, wniosek i wynikanie logiczne | [Teoria](teoria/logika/przeslanki-wniosek-i-wynikanie-logiczne.md) | [Ćwiczenia](cwiczenia/logika/przeslanki-wniosek-i-wynikanie-logiczne.Rmd) |
+| L08. Modus ponens, modus tollens i typowe błędy | [Teoria](teoria/logika/modus-ponens-modus-tollens-i-typowe-bledy.md) | [Ćwiczenia](cwiczenia/logika/modus-ponens-modus-tollens-i-typowe-bledy.Rmd) |
 
 [Pełny plan nauki](PLAN.md) obejmuje również tematy w przygotowaniu. Oba działy możesz poznawać niezależnie.
 

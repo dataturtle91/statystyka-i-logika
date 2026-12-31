@@ -1,0 +1,319 @@
+---
+title: "S10. Zliczanie wyników i kombinatoryka"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/zliczanie-wynikow-i-kombinatoryka.md)
+
+**Cel.** Policz zespoły i przydziały funkcji. Zaproponuj losowanie, które daje równe szanse dokładnie tym wynikom, na których zależy organizatorowi.
+
+## Dane
+
+Wiersz oznacza jedną dostępną osobę z lekcji. Każda może prowadzić i każda może notować. Używaj unikalnych numerów osób, nawet jeśli imiona się powtórzą.
+
+```{r s10-dane}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+osoby <- data.frame(id = 1:4, imie = c("Ala", "Bartek", "Celina", "Daniel"))
+stopifnot(!anyNA(osoby))
+DBI::dbWriteTable(con, "osoby", osoby, overwrite = TRUE)
+knitr::kable(osoby, row.names = FALSE)
+```
+
+## Zanim napiszesz kod
+
+1. W którym losowaniu AB i BA opisują różne wyniki?
+2. Jakie założenie pozwala podzielić liczbę obsad przez dwa?
+3. **Na papierze.** Wypisz wszystkie dwuosobowe zespoły spośród czterech osób. Obok każdego zaznacz możliwe osoby prowadzące. Ile kart potrzeba w obu losowaniach?
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Przed obliczeniami zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. Liczebności wyrażaj w sztukach. W zadaniach 1–3 i 5 podaj jeden wiersz. W zadaniu 4 podaj po jednym wierszu na dopuszczalną trójkę.
+
+### 1. Odtworzenie przykładu — Ile trzeba wydrukować kart?
+
+Zwróć `zespoly` i `obsady` dla dwóch różnych osób. Objaśnij różnicę między wynikami i porównaj je z listą z kartki.
+
+### 2. Zmiana założenia — Co zmienia możliwość łączenia funkcji?
+
+Jedna osoba może teraz zarówno prowadzić, jak i notować. Przewidź, które karty dojdą. Podaj `obsady` po zmianie i `jednoosobowe`. Czy podwoiła się liczba obsad?
+
+### Drugi zbiór danych do zadań 3–5
+
+Na wyjazd jedzie trójka różnych osób. Jedna kieruje grupą, dwie pozostałe pełnią równorzędne funkcje pomocnicze. Tylko osoby z `uprawnienia = TRUE` mogą kierować. Pomagać może każdy, także druga uprawniona osoba. To pełna lista kandydatów.
+
+```{r s10-dane-drugie}
+ekipa <- data.frame(id = 1:5, uprawnienia = c(TRUE, TRUE, FALSE, FALSE, FALSE))
+stopifnot(!anyNA(ekipa))
+DBI::dbWriteTable(con, "ekipa", ekipa, overwrite = TRUE)
+knitr::kable(ekipa, row.names = FALSE)
+```
+
+### 3. Samodzielne rozwiązanie — Kto może pojechać?
+
+Policz wszystkie trójki bez uwzględniania uprawnień, trójki z co najmniej jedną osobą uprawnioną oraz obsady z imiennie wskazanym kierownikiem. Zwróć `wszystkie`, `dopuszczalne`, `obsady`. Wyjaśnij, co odróżnia obsady tej samej trójki.
+
+### 4. Analiza błędu — Czy dwanaście obsad oznacza sześć trójek?
+
+W raporcie podzielono liczbę obsad przez dwa, bo są dwie osoby uprawnione. Dla każdej dopuszczalnej trójki przedstaw `a`, `b`, `c` (numery rosnąco) i `ile_obsad`. Posortuj po `a`, `b`, `c`. Wskaż dwie trójki o różnej liczbie obsad, błędne założenie i poprawiony wynik.
+
+### 5. Studium przypadku — Co ma mieć równą szansę?
+
+Komisja chce uczciwego losowania. Wariant A losuje równomiernie spośród dopuszczalnych składów, a potem równomiernie wybiera kierownika w składzie. Wariant B losuje równomiernie spośród obsad. Podaj szanse wspólnego wyjazdu osób 1 i 2 w kolumnach `wariant_a` i `wariant_b`. Wybierz procedurę, uzasadnij kryterium uczciwości i określ, jakie informacje mogłyby zmienić decyzję.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmień numer w nazwach dla kolejnych zadań. Zachowaj wyniki z obu języków.
+
+```{r s10-proby}
+# Przewiduję, że ...
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wynik oznacza ...
+# Do zmiany wniosku wystarczyłoby ...
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do S09. Spośród czterech osób losujemy jednakowo prawdopodobną obsadę dwóch różnych funkcji bez powtórzeń. Jaka jest szansa udziału Ali w dowolnej roli? Czy oba zdarzenia mogą zajść jednocześnie?
+
+### Źródła i dokumentacja
+
+Listy osób są fikcyjne. Zobacz [`combn` w R](https://stat.ethz.ch/R-manual/R-devel/library/utils/html/combn.html) oraz [łączenie tabel w DuckDB](https://duckdb.org/docs/stable/sql/query_syntax/from).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. W losowaniu ról, bo pierwsza osoba prowadzi spotkanie.
+2. Każdy dopuszczalny zespół musi występować w dokładnie dwóch obsadach.
+3. AB, AC, AD, BC, BD i CD. W każdej parze prowadzić może pierwsza lub druga osoba. Potrzeba sześciu kart zespołowych albo dwunastu z funkcjami.
+
+### Jak sprawdzamy wyniki
+
+Porównujemy całe tabele, w tym kolejność, nazwy kolumn i powtórzenia. Pomijamy techniczne nazwy wierszy. Dopuszczamy równoważne liczby całkowite i zmiennoprzecinkowe oraz tolerancję $10^{-8}$. Warunki pozostają logiczne. Wszystkie dane są kompletne. Bloki danych zatrzymają wykonanie przy `NA`, więc do SQL nie trafi `NULL`. Wzorce wynikają z ręcznego liczenia.
+
+```{r s10-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Ile trzeba wydrukować kart?
+
+SQL tworzy wszystkie pary. Nierówność usuwa pary z samym sobą, a porządek rosnący pozostawia tylko jedną kolejność pary. W R `combn` tworzy po jednej kolumnie na zespół.
+
+#### Rozwiązanie w SQL
+
+```{sql s10-sql-1, connection=con, output.var="sql1"}
+SELECT COUNT(*) FILTER (WHERE a.id < b.id)::INTEGER AS zespoly,
+       COUNT(*) FILTER (WHERE a.id <> b.id)::INTEGER AS obsady
+FROM osoby a CROSS JOIN osoby b
+```
+
+#### Rozwiązanie w R
+
+```{r s10-r-1}
+n <- nrow(osoby)
+pary <- combn(osoby$id, 2)
+r1 <- data.frame(zespoly = ncol(pary), obsady = n * (n - 1))
+```
+
+#### Kontrola wyniku
+
+```{r s10-test-1}
+wzorzec1 <- data.frame(zespoly = 6, obsady = 12)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Sześć kart opisze wszystkie zespoły. Przy określonych rolach potrzebujemy dwunastu, bo każda para ma dwie obsady.
+
+### 2. Co zmienia możliwość łączenia funkcji?
+
+Zachowujemy pełny iloczyn kartezjański. Na przekątnej obu tabel są identyczne numery osób.
+
+#### Rozwiązanie w SQL
+
+```{sql s10-sql-2, connection=con, output.var="sql2"}
+SELECT COUNT(*)::INTEGER AS obsady,
+       COUNT(*) FILTER (WHERE a.id = b.id)::INTEGER AS jednoosobowe
+FROM osoby a CROSS JOIN osoby b
+```
+
+#### Rozwiązanie w R
+
+```{r s10-r-2}
+role <- expand.grid(prowadzi = osoby$id, notuje = osoby$id)
+r2 <- data.frame(obsady = nrow(role),
+                 jednoosobowe = sum(role$prowadzi == role$notuje))
+```
+
+#### Kontrola wyniku
+
+```{r s10-test-2}
+wzorzec2 <- data.frame(obsady = 16, jednoosobowe = 4)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Do dwunastu obsad doszły cztery, po jednej dla każdej osoby. Jest ich 16, czyli o jedną trzecią więcej. Liczba zespołów złożonych z dwóch różnych osób pozostaje równa sześć.
+
+### 3. Kto może pojechać?
+
+Rosnące numery pozwalają zapisać skład tylko raz. W SQL sumujemy liczbę możliwych kierowników. W R osobno liczymy trójki i dobieramy dwoje pomocników do każdego kierownika.
+
+#### Rozwiązanie w SQL
+
+```{sql s10-sql-3, connection=con, output.var="sql3"}
+WITH trojki AS (
+  SELECT a.uprawnienia::INTEGER + b.uprawnienia::INTEGER
+         + c.uprawnienia::INTEGER AS ilu
+  FROM ekipa a JOIN ekipa b ON a.id < b.id
+  JOIN ekipa c ON b.id < c.id
+)
+SELECT COUNT(*)::INTEGER AS wszystkie,
+       COUNT(*) FILTER (WHERE ilu > 0)::INTEGER AS dopuszczalne,
+       SUM(ilu)::INTEGER AS obsady
+FROM trojki
+```
+
+#### Rozwiązanie w R
+
+```{r s10-r-3}
+sklady <- t(combn(sort(ekipa$id), 3))
+uprawnieni <- ekipa$id[ekipa$uprawnienia]
+ile <- apply(sklady, 1, function(x) sum(x %in% uprawnieni))
+r3 <- data.frame(wszystkie = nrow(sklady), dopuszczalne = sum(ile > 0),
+                 obsady = length(uprawnieni) * choose(nrow(ekipa) - 1, 2))
+```
+
+#### Kontrola wyniku
+
+```{r s10-test-3}
+wzorzec3 <- data.frame(wszystkie = 10, dopuszczalne = 9, obsady = 12)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Spośród dziesięciu trójek odpada tylko (3, 4, 5). Każdy z dwóch kierowników ma sześć par pomocników. Zmiana kierownika tworzy nową obsadę, zamiana pomocników niczego nie zmienia.
+
+### 4. Czy dwanaście obsad oznacza sześć trójek?
+
+Każda uprawniona osoba wewnątrz trójki to jedna możliwość kierowania. W R wykorzystujemy macierz składów z zadania 3 i odrzucamy wiersz bez kierownika.
+
+#### Rozwiązanie w SQL
+
+```{sql s10-sql-4, connection=con, output.var="sql4"}
+WITH lista AS (
+  SELECT a.id AS a, b.id AS b, c.id AS c,
+         a.uprawnienia::INTEGER + b.uprawnienia::INTEGER
+         + c.uprawnienia::INTEGER AS ile_obsad
+  FROM ekipa a JOIN ekipa b ON a.id < b.id
+  JOIN ekipa c ON b.id < c.id
+)
+SELECT * FROM lista WHERE ile_obsad > 0 ORDER BY a, b, c
+```
+
+#### Rozwiązanie w R
+
+```{r s10-r-4}
+lista <- data.frame(a = sklady[, 1], b = sklady[, 2], c = sklady[, 3],
+                    ile_obsad = ile)
+r4 <- lista[ile > 0, ]
+r4 <- r4[order(r4$a, r4$b, r4$c), ]
+stopifnot(sum(r4$ile_obsad) == r3$obsady)
+```
+
+#### Kontrola wyniku
+
+```{r s10-test-4}
+wzorzec4 <- data.frame(a = c(1,1,1,1,1,1,2,2,2),
+                       b = c(2,2,2,3,3,4,3,3,4),
+                       c = c(3,4,5,4,5,5,4,5,5),
+                       ile_obsad = c(2,2,2,1,1,1,1,1,1))
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** W (1, 2, 3) może kierować osoba 1 lub 2. W (1, 3, 4) tylko osoba 1. Sześć składów ma jedną obsadę, trzy mają po dwie. Jest dziewięć składów, bo liczba uprawnionych w całej puli nie jest stałym dzielnikiem.
+
+### 5. Co ma mieć równą szansę?
+
+Każda dopuszczalna trójka ma jeden głos w A i tyle głosów w B, ilu ma kierowników. Ponieważ uprawnione są wyłącznie osoby 1 i 2, ich wspólny wyjazd oznacza dwóch możliwych kierowników.
+
+#### Rozwiązanie w SQL
+
+```{sql s10-sql-5, connection=con, output.var="sql5"}
+WITH trojki AS (
+  SELECT a.uprawnienia::INTEGER + b.uprawnienia::INTEGER
+         + c.uprawnienia::INTEGER AS ilu
+  FROM ekipa a JOIN ekipa b ON a.id < b.id
+  JOIN ekipa c ON b.id < c.id
+)
+SELECT COUNT(*) FILTER (WHERE ilu = 2) / COUNT(*) AS wariant_a,
+       SUM(CASE WHEN ilu = 2 THEN ilu ELSE 0 END) / SUM(ilu) AS wariant_b
+FROM trojki WHERE ilu > 0
+```
+
+#### Rozwiązanie w R
+
+```{r s10-r-5}
+razem <- r4$a == 1 & r4$b == 2
+r5 <- data.frame(wariant_a = mean(razem),
+                 wariant_b = sum(r4$ile_obsad[razem]) / sum(r4$ile_obsad))
+```
+
+#### Kontrola wyniku
+
+```{r s10-test-5}
+wzorzec5 <- data.frame(wariant_a = 3/9, wariant_b = 6/12)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 4)
+```
+
+**Wynik obliczeń.** Trzy składy z obiema osobami uprawnionymi mają łącznie sześć obsad. Szansa ich wspólnego wyjazdu rośnie z jednej trzeciej do połowy przy przejściu z A do B.
+
+**Przykładowa rekomendacja.** Dla równych szans składów wybrałbym A. Każda dopuszczalna trójka ma wtedy szansę 1/9. Gdy komisja chce wyrównać szanse konkretnych przydziałów funkcji, uzasadniony jest B. Żadna z tych deklaracji sama nie zapewnia równych szans poszczególnych osób. Warto ustalić cel komisji i sprawdzić, czy wszyscy są dostępni w terminie wyjazdu.
+
+### Powtórka i samoocena
+
+Ala może prowadzić z jedną z trzech osób lub notować dla jednej z trzech osób. Zdarzenia są rozłączne, bo funkcji nie wolno łączyć. Szansa wynosi $(3+3)/12=1/2$.
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Wskaż, co losujesz w każdym wariancie, uzasadnij oba mianowniki i podaj przykład składu, którego szansa zależy od procedury. Wyjaśnij, dlaczego wybrane kryterium odpowiada celowi komisji.
+
+### Sprawdzenie własnej tabeli
+
+Po wykonaniu rozwiązań uruchom w konsoli dwie ostatnie linie bez znaku `#`. Podstaw numer swojego zadania. Wynik `TRUE` oznacza zgodność. W przeciwnym razie odczytaj opis różnic. Poniższy test sprawdza poprawną odpowiedź i kopię z nadmiarowym wierszem.
+
+```{r s10-samoocena}
+bledny <- rbind(r1, r1[1, , drop = FALSE])
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s10-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```

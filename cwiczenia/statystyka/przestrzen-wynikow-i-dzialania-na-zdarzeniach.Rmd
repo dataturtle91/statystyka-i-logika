@@ -1,0 +1,336 @@
+---
+title: "S09. Przestrzeń wyników i działania na zdarzeniach"
+output: html_notebook
+---
+
+[Wróć do teorii](../../teoria/statystyka/przestrzen-wynikow-i-dzialania-na-zdarzeniach.md)
+
+**Cel.** Wyznacz dokładną szansę wygranej na festynie. Sprawdź, co zmienia obniżenie progu i jak traktować los spełniający oba warunki wygranej.
+
+## Dane
+
+Każda z dwóch uczciwych, niezależnych kostek ma te same sześć ścian. Zapisujemy liczbę oczek. W zadaniach 1 i 2 uwzględnij wszystkie uporządkowane pary (czerwona, biała), bez losowania.
+
+```{r s09-dane}
+con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
+scianki <- data.frame(oczka = 1:6)
+stopifnot(!anyNA(scianki))
+DBI::dbWriteTable(con, "scianki", scianki, overwrite = TRUE)
+knitr::kable(scianki, row.names = FALSE)
+```
+
+## Zanim napiszesz kod
+
+1. Czy wyniki (2, 6) i (6, 2) zajmują jedno pole tabeli czy dwa? Dlaczego?
+2. Kiedy można dodać prawdopodobieństwa dwóch zdarzeń, aby otrzymać szansę ich sumy?
+3. **Na papierze.** Wypisz dublety i pary o sumie powyżej ośmiu. Zaznacz powtórzenia i policz szansę na jeden żeton za spełnienie co najmniej jednego warunku.
+
+## Zadania
+
+Każde zadanie rozwiąż w SQL i R. Przed obliczeniami zapisz przewidywanie. Zachowaj podane nazwy i kolejność kolumn. W zadaniach 1–3 i 5 zwróć jeden wiersz. Szanse podawaj jako liczby od 0 do 1 bez zaokrąglania. W zadaniu 4 uporządkuj wiersze po `id`.
+
+### 1. Odtworzenie przykładu — Ile wyników daje żeton?
+
+W tabeli pomocniczej wypisz wszystkie pary, najpierw według liczby oczek na czerwonej kostce, potem na białej. Wygrywa dublet lub suma powyżej ośmiu. W podsumowaniu zwróć `wszystkie` (liczbę par), `dublety`, `wysokie` (liczbę par z sumą powyżej ośmiu), `oba`, `wygrane` i `szansa`. Wyjaśnij wynik osobie, która chce dodać obie liczebności.
+
+### 2. Zmiana założenia — Czy próg o jedno oczko niższy wystarczy?
+
+Teraz wystarczy dublet lub suma co najmniej osiem. Przewidź, czy wszystkie pary o sumie osiem powiększą pulę wygranych. Podaj `nowe` (liczbę dodatkowych zwycięskich par), `wygrane` i `szansa`. Czy osiągnięto cel 40%?
+
+### Drugi zbiór danych do zadań 3–5
+
+Uczestnik wyciąga jeden z ośmiu ponumerowanych losów. Każdy ma taką samą szansę wylosowania. Czerwone tło i gwiazdkę opisują osobne kolumny. `TRUE` oznacza obecność cechy. Los po każdej grze wraca do puli.
+
+```{r s09-dane-drugie}
+losy <- data.frame(
+  id = 1:8,
+  czerwony = c(TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE),
+  gwiazda = c(FALSE, FALSE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
+)
+stopifnot(!anyNA(losy))
+DBI::dbWriteTable(con, "losy", losy, overwrite = TRUE)
+knitr::kable(losy, row.names = FALSE)
+```
+
+### 3. Samodzielne rozwiązanie — Które losy wygrywają?
+
+Nagrodę daje czerwone tło lub gwiazdka. Zwróć liczby losów `tylko_tlo`, `tylko_gwiazda`, `oba`, `zaden` oraz `szansa` wygranej. Jak sprawdzisz, czy żaden los nie zniknął?
+
+### 4. Analiza błędu — Czy przegrywa każdy los bez jednej z cech?
+
+Raport wskazuje jako przegrane losy „bez czerwonego tła lub bez gwiazdki”. Zwróć tylko kontrprzykłady z kolumnami `id`, `raport` i `przegrana` (dwie oceny logiczne). Wyjaśnij pomyłkę i popraw opis.
+
+### 5. Studium przypadku — Jaki regulamin ogłosić?
+
+Organizator chce dać szansę co najmniej 60% i wydać najwyżej jeden żeton na grę. Wariant A nagradza co najmniej jedną cechę, wariant B dokładnie jedną. Zwróć `szansa_a`, `szansa_b` oraz `obie_cechy` (szansę zbiegu cech). Wybierz regulamin, zaproponuj zapis dla uczestników i oceń, czy 50 żetonów wystarczy na 80 gier. Uzasadnij ograniczenia i wskaż potrzebne informacje.
+
+### Własne próby
+
+Odkomentuj i uzupełnij wybrane linie. Zmień numer w nazwach dla kolejnych zadań. Zachowaj wyniki z obu języków.
+
+```{r s09-proby}
+# Przewiduję, że ...
+# moje_sql1 <- DBI::dbGetQuery(con, "SELECT ...")
+# moje_r1 <- data.frame(...)
+# Wynik oznacza ...
+# Do zmiany wniosku wystarczyłoby ...
+```
+
+### Powtórka bez zaglądania do odpowiedzi
+
+Po przerwie wróć do L06. Na 12 biletach jest 7 pieczątek i 6 podpisów, po najwyżej jednym znaku każdego rodzaju. Cztery bilety mają oba znaki. Ile nie ma żadnego? Zapisz warunek słowami.
+
+### Źródła i dokumentacja
+
+Fikcyjne dane powstają w notebooku. Zobacz [iloczyn kartezjański w DuckDB](https://duckdb.org/docs/stable/sql/query_syntax/from), [`expand.grid` w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/expand.grid.html) i [`xor` w R](https://stat.ethz.ch/R-manual/R-devel/library/base/html/Logic.html).
+
+---
+
+## Rozwiązania referencyjne
+
+### Pytania kontrolne i praca na papierze
+
+1. Dwa pola, ponieważ kolory odróżniają kostki.
+2. Bez poprawki dodajemy szanse zdarzeń rozłącznych.
+3. Dublety to (1,1), (2,2), (3,3), (4,4), (5,5), (6,6). Powyżej ośmiu są (3,6), (4,5), (5,4), (6,3), (4,6), (5,5), (6,4), (5,6), (6,5), (6,6). W obu listach występują (5,5) i (6,6). Szansa wynosi $(6+10-2)/36=7/18$.
+
+### Jak sprawdzamy wyniki
+
+Porównujemy całe tabele, w tym kolejność, nazwy kolumn i powtórzenia. Pomijamy techniczne nazwy wierszy. Dopuszczamy równoważne liczby całkowite i zmiennoprzecinkowe oraz tolerancję $10^{-8}$. Warunki pozostają logiczne. Wszystkie dane są kompletne. Bloki danych zatrzymają wykonanie przy `NA`, więc do SQL nie trafi `NULL`. Wzorce wynikają z ręcznego liczenia.
+
+```{r s09-porownanie}
+sprawdz <- function(wynik, wzorzec) {
+  wynik <- as.data.frame(wynik)
+  rownames(wynik) <- NULL
+  rownames(wzorzec) <- NULL
+  all.equal(wzorzec, wynik, tolerance = 1e-8)
+}
+```
+
+### 1. Ile wyników daje żeton?
+
+`CROSS JOIN` i `expand.grid()` łączą każdą ścianę z każdą. W SQL zliczamy wiersze spełniające warunek. W R suma wartości logicznych liczy prawdy, a ich średnia daje udział.
+
+#### Rozwiązanie w SQL
+
+```{sql s09-pary-sql, connection=con, output.var="pary_sql"}
+SELECT a.oczka AS czerwona, b.oczka AS biala
+FROM scianki a CROSS JOIN scianki b
+ORDER BY czerwona, biala
+```
+
+```{sql s09-sql-1, connection=con, output.var="sql1"}
+WITH pary AS (
+  SELECT a.oczka = b.oczka AS dublet, a.oczka + b.oczka > 8 AS wysoka
+  FROM scianki a CROSS JOIN scianki b
+)
+SELECT COUNT(*)::INTEGER AS wszystkie,
+       COUNT(*) FILTER (WHERE dublet)::INTEGER AS dublety,
+       COUNT(*) FILTER (WHERE wysoka)::INTEGER AS wysokie,
+       COUNT(*) FILTER (WHERE dublet AND wysoka)::INTEGER AS oba,
+       COUNT(*) FILTER (WHERE dublet OR wysoka)::INTEGER AS wygrane,
+       COUNT(*) FILTER (WHERE dublet OR wysoka) / COUNT(*) AS szansa
+FROM pary
+```
+
+#### Rozwiązanie w R
+
+```{r s09-r-1}
+pary <- expand.grid(czerwona = scianki$oczka, biala = scianki$oczka,
+                    KEEP.OUT.ATTRS = FALSE)
+pary <- pary[order(pary$czerwona, pary$biala), ]
+stopifnot(nrow(unique(pary)) == 36L, isTRUE(sprawdz(pary_sql, pary)))
+knitr::kable(pary, row.names = FALSE)
+dublet <- pary$czerwona == pary$biala
+suma <- pary$czerwona + pary$biala
+wysoka <- suma > 8
+r1 <- data.frame(wszystkie = nrow(pary), dublety = sum(dublet),
+                 wysokie = sum(wysoka), oba = sum(dublet & wysoka),
+                 wygrane = sum(dublet | wysoka), szansa = mean(dublet | wysoka))
+```
+
+#### Kontrola wyniku
+
+```{r s09-test-1}
+wzorzec1 <- data.frame(wszystkie = 36, dublety = 6, wysokie = 10,
+                       oba = 2, wygrane = 14, szansa = 14/36)
+stopifnot(
+  isTRUE(sprawdz(sql1, r1)),
+  isTRUE(sprawdz(r1, wzorzec1))
+)
+knitr::kable(r1, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** W 14 z 36 pól jest co najmniej jeden powód do wygranej. Zwykłe dodawanie dałoby 16, bo dublety piątek i szóstek weszłyby po dwa razy. Szansa około 38,89% nie gwarantuje 14 zwycięstw w najbliższych 36 grach.
+
+### 2. Czy próg o jedno oczko niższy wystarczy?
+
+Nowy zwycięzca musi spełniać obecną regułę i nie spełniać starej. W R wykorzystujemy wcześniej obliczone sumy oczek.
+
+#### Rozwiązanie w SQL
+
+```{sql s09-sql-2, connection=con, output.var="sql2"}
+WITH pary AS (
+  SELECT a.oczka = b.oczka AS dublet, a.oczka + b.oczka AS suma
+  FROM scianki a CROSS JOIN scianki b
+)
+SELECT COUNT(*) FILTER (WHERE suma = 8 AND NOT dublet)::INTEGER AS nowe,
+       COUNT(*) FILTER (WHERE dublet OR suma >= 8)::INTEGER AS wygrane,
+       COUNT(*) FILTER (WHERE dublet OR suma >= 8) / COUNT(*) AS szansa
+FROM pary
+```
+
+#### Rozwiązanie w R
+
+```{r s09-r-2}
+teraz <- dublet | suma >= 8
+r2 <- data.frame(nowe = sum(teraz & !(dublet | wysoka)),
+                 wygrane = sum(teraz), szansa = mean(teraz))
+```
+
+#### Kontrola wyniku
+
+```{r s09-test-2}
+wzorzec2 <- data.frame(nowe = 4, wygrane = 18, szansa = 1/2)
+stopifnot(
+  isTRUE(sprawdz(sql2, r2)),
+  isTRUE(sprawdz(r2, wzorzec2))
+)
+knitr::kable(r2, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Z pięciu par o sumie osiem para (4, 4) już wygrywała. Doszły cztery pary. Szansa wzrosła do 50%, więc przekracza cel przy założonych własnościach kostek.
+
+### 3. Które losy wygrywają?
+
+Cztery rozłączne klasy pokrywają pulę. W R szansę liczymy przez dopełnienie, w SQL bezpośrednio.
+
+#### Rozwiązanie w SQL
+
+```{sql s09-sql-3, connection=con, output.var="sql3"}
+SELECT COUNT(*) FILTER (WHERE czerwony AND NOT gwiazda)::INTEGER AS tylko_tlo,
+       COUNT(*) FILTER (WHERE gwiazda AND NOT czerwony)::INTEGER AS tylko_gwiazda,
+       COUNT(*) FILTER (WHERE czerwony AND gwiazda)::INTEGER AS oba,
+       COUNT(*) FILTER (WHERE NOT (czerwony OR gwiazda))::INTEGER AS zaden,
+       COUNT(*) FILTER (WHERE czerwony OR gwiazda) / COUNT(*) AS szansa
+FROM losy
+```
+
+#### Rozwiązanie w R
+
+```{r s09-r-3}
+a <- losy$czerwony
+b <- losy$gwiazda
+r3 <- data.frame(tylko_tlo = sum(a & !b), tylko_gwiazda = sum(!a & b),
+                 oba = sum(a & b), zaden = sum(!a & !b),
+                 szansa = 1 - mean(!a & !b))
+stopifnot(sum(r3[1:4]) == nrow(losy))
+```
+
+#### Kontrola wyniku
+
+```{r s09-test-3}
+wzorzec3 <- data.frame(tylko_tlo = 2, tylko_gwiazda = 1, oba = 2,
+                       zaden = 3, szansa = 5/8)
+stopifnot(
+  isTRUE(sprawdz(sql3, r3)),
+  isTRUE(sprawdz(r3, wzorzec3))
+)
+knitr::kable(r3, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Losy 1–5 wygrywają, pozostałe trzy przegrywają. Cztery liczebności sumują się do ośmiu. Udział 5/8 jest szansą dzięki jednakowym prawdopodobieństwom losów.
+
+### 4. Czy przegrywa każdy los bez jednej z cech?
+
+Obliczamy oba warunki dla tych samych numerów i zachowujemy rozbieżności.
+
+#### Rozwiązanie w SQL
+
+```{sql s09-sql-4, connection=con, output.var="sql4"}
+WITH oceny AS (
+  SELECT id, (NOT czerwony OR NOT gwiazda) AS raport,
+         NOT (czerwony OR gwiazda) AS przegrana
+  FROM losy
+)
+SELECT * FROM oceny WHERE raport <> przegrana ORDER BY id
+```
+
+#### Rozwiązanie w R
+
+```{r s09-r-4}
+oceny <- data.frame(id = losy$id, raport = !a | !b, przegrana = !a & !b)
+r4 <- oceny[oceny$raport != oceny$przegrana, ]
+r4 <- r4[order(r4$id), ]
+```
+
+#### Kontrola wyniku
+
+```{r s09-test-4}
+wzorzec4 <- data.frame(id = c(1, 2, 5), raport = TRUE, przegrana = FALSE)
+stopifnot(
+  isTRUE(sprawdz(sql4, r4)),
+  isTRUE(sprawdz(r4, wzorzec4))
+)
+knitr::kable(r4, row.names = FALSE, digits = 4)
+```
+
+**Wniosek.** Los 1 wygrywa dzięki tłu mimo braku gwiazdki. Raport neguje obowiązek posiadania obu cech. Poprawna przegrana wymaga braku tła **i** braku gwiazdki. Błąd dotyczy także losów 2 i 5.
+
+### 5. Jaki regulamin ogłosić?
+
+Różne wartości dwóch warunków oznaczają dokładnie jedną cechę. Średnia z zer i jedynek odpowiada udziałowi wygrywających losów.
+
+#### Rozwiązanie w SQL
+
+```{sql s09-sql-5, connection=con, output.var="sql5"}
+SELECT AVG(CASE WHEN czerwony OR gwiazda THEN 1 ELSE 0 END) AS szansa_a,
+       AVG(CASE WHEN czerwony <> gwiazda THEN 1 ELSE 0 END) AS szansa_b,
+       AVG(CASE WHEN czerwony AND gwiazda THEN 1 ELSE 0 END) AS obie_cechy
+FROM losy
+```
+
+#### Rozwiązanie w R
+
+```{r s09-r-5}
+r5 <- data.frame(szansa_a = mean(a | b), szansa_b = mean(xor(a, b)),
+                 obie_cechy = mean(a & b))
+```
+
+#### Kontrola wyniku
+
+```{r s09-test-5}
+wzorzec5 <- data.frame(szansa_a = 5/8, szansa_b = 3/8, obie_cechy = 2/8)
+stopifnot(
+  isTRUE(sprawdz(sql5, r5)),
+  isTRUE(sprawdz(r5, wzorzec5))
+)
+knitr::kable(r5, row.names = FALSE, digits = 4)
+```
+
+**Wynik obliczeń.** A daje 62,5%, B daje 37,5%. Dwa losy z obiema cechami odpowiadają za różnicę 25 punktów procentowych.
+
+**Przykładowa rekomendacja.** Wybrałbym A z zapisem „Czerwony los lub gwiazdka daje jeden żeton, także przy obu cechach”. Iloczyn $80\cdot5/8=50$ opisuje przeciętną liczbę nagród w wielu takich seriach. Możliwe jest nawet 80 wygranych. Przy gwarancji wypłaty zapewniłbym zapas do 80 albo skrócił serię do 50 gier. Decyzja zależy od możliwości uzupełniania zapasu i obiecanej liczby gier.
+
+### Powtórka i samoocena
+
+Biletów ze znakiem jest $7+6-4=9$. Pozostałe trzy nie mają pieczątki i nie mają podpisu. To zaprzeczenie całego warunku „pieczątka lub podpis”.
+
+**Kryteria dobrej odpowiedzi do zadania 5.** Porównaj oba warianty z progiem, określ wypłatę przy dwóch cechach i odróżnij średnią liczbę nagród od potrzebnego zapasu. Inny plan zabezpieczenia nagród też jest dopuszczalny, jeśli podasz jego warunki.
+
+### Sprawdzenie własnej tabeli
+
+Po wykonaniu rozwiązań uruchom w konsoli dwie ostatnie linie bez znaku `#`. Podstaw numer swojego zadania. Wynik `TRUE` oznacza zgodność. W przeciwnym razie odczytaj opis różnic. Poniższy test sprawdza poprawną odpowiedź i kopię z nadmiarowym wierszem.
+
+```{r s09-samoocena}
+bledny <- rbind(r1, r1[1, , drop = FALSE])
+stopifnot(isTRUE(sprawdz(sql1, wzorzec1)), !isTRUE(sprawdz(bledny, wzorzec1)))
+# sprawdz(moje_sql1, wzorzec1)
+# sprawdz(moje_r1, wzorzec1)
+```
+
+## Zakończenie
+
+```{r s09-koniec}
+DBI::dbDisconnect(con, shutdown = TRUE)
+```
